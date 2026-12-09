@@ -21,6 +21,7 @@ import {
   getTrips,
   nigeriaDateTime,
   reservationsQueryKey,
+  retryBookingCheckout,
   setBookingStatus,
   tripsQueryKey,
 } from "../lib/bookings";
@@ -63,12 +64,17 @@ const toRows = (lists?: BookingLists): Row[] => [
 ];
 
 const isActive = (status: BookingStatus) =>
-  status === "pending" || status === "confirmed";
+  status === "pending" ||
+  status === "confirmed" ||
+  status === "awaiting_payment";
 
 const STATUS_STYLES: Record<BookingStatus, string> = {
   pending: "bg-amber-100 text-amber-800",
+  awaiting_payment: "bg-amber-100 text-amber-800",
   confirmed: "bg-green-100 text-green-800",
   declined: "bg-red-100 text-red-700",
+  payment_failed: "bg-red-100 text-red-700",
+  expired: "bg-muted text-muted-foreground",
   cancelled: "bg-muted text-muted-foreground",
 };
 
@@ -76,7 +82,23 @@ const statusLabel = (status: BookingStatus, tab: Tab) => {
   if (status === "pending") {
     return tab === "hosting" ? "Needs your answer" : "Waiting for host";
   }
+  if (status === "awaiting_payment") return "Awaiting payment";
+  if (status === "payment_failed") return "Payment failed";
+  if (status === "expired") return "Expired";
   return status[0].toUpperCase() + status.slice(1);
+};
+
+const formatHoldExpiry = (iso?: string) => {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Africa/Lagos",
+  });
 };
 
 const chipClass = (active: boolean) =>
@@ -93,6 +115,9 @@ const ReservationsPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab: Tab = searchParams.get("tab") === "hosting" ? "hosting" : "trips";
   const [filter, setFilter] = useState<Filter>("all");
+  const [redirectingBookingId, setRedirectingBookingId] = useState<
+    string | null
+  >(null);
 
   const { data, isLoading } = useQuery({
     queryKey: tab === "hosting" ? reservationsQueryKey : tripsQueryKey,
@@ -116,6 +141,33 @@ const ReservationsPage = () => {
     onError: (err: ApiError) =>
       toast.error(getErrorMessage(err, "Couldn't update the booking, try again")),
   });
+
+  const {
+    mutate: retryCheckout,
+    isPending: isRetryingCheckout,
+    variables: retryVariables,
+  } = useMutation({
+    mutationFn: (row: Row) => retryBookingCheckout(row.kind, row.booking._id),
+    onSuccess: (res) => {
+      if (res.checkout_url) {
+        window.location.assign(res.checkout_url);
+        return;
+      }
+      setRedirectingBookingId(null);
+      qc.invalidateQueries({ queryKey: ["bookings"] });
+      toast.error("Couldn't start payment, try again");
+    },
+    onError: (err: ApiError) => {
+      setRedirectingBookingId(null);
+      qc.invalidateQueries({ queryKey: ["bookings"] });
+      toast.error(getErrorMessage(err, "Couldn't start payment, try again"));
+    },
+  });
+
+  const startCheckout = (row: Row) => {
+    setRedirectingBookingId(row.booking._id);
+    retryCheckout(row);
+  };
 
   const changeStatus = (row: Row, status: BookingStatus) => {
     if (
@@ -159,10 +211,38 @@ const ReservationsPage = () => {
         : undefined;
     const days =
       homeByDay || booking.charge_type === "day" ? row.booking.days : undefined;
-    const busy = isPending && variables?.row.booking._id === booking._id;
+    const retryBusy =
+      (isRetryingCheckout && retryVariables?.booking._id === booking._id) ||
+      redirectingBookingId === booking._id;
+    const busy =
+      (isPending && variables?.row.booking._id === booking._id) || retryBusy;
     const notStarted = row.start > now;
     const canAnswer = tab === "hosting" && booking.status === "pending";
-    const canCancel = isActive(booking.status) && notStarted && !canAnswer;
+    const canCancel =
+      tab === "trips"
+        ? isActive(booking.status) && notStarted
+        : booking.status === "confirmed" && notStarted;
+    const canCompletePayment =
+      tab === "trips" &&
+      booking.status === "awaiting_payment" &&
+      row.end > now;
+    const canRetryPayment =
+      tab === "trips" &&
+      (booking.status === "expired" ||
+        booking.status === "payment_failed" ||
+        booking.status === "cancelled") &&
+      booking.total > 0 &&
+      row.end > now;
+    const canBookAgain =
+      tab === "trips" &&
+      (booking.status === "expired" ||
+        booking.status === "payment_failed" ||
+        booking.status === "cancelled" ||
+        booking.status === "declined");
+    const holdExpiry =
+      tab === "trips" && booking.status === "awaiting_payment"
+        ? formatHoldExpiry(booking.hold_expires_at)
+        : null;
     const tickets =
       row.kind === "parties" && booking.status === "confirmed"
         ? (row.booking.tickets ?? [])
@@ -255,15 +335,20 @@ const ReservationsPage = () => {
                 </a>
               </p>
             )}
+            {holdExpiry && (
+              <p className="mt-1 text-xs font-semibold text-amber-700">
+                Hold expires {holdExpiry}
+              </p>
+            )}
             {tab === "trips" && tickets.some((ticket) => ticket.code) && (
               <div className="mt-2">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                   Door codes, one person each
                 </p>
                 <div className="mt-1 flex flex-wrap gap-2">
-                  {tickets.map((ticket) => (
+                  {tickets.map((ticket, index) => (
                     <span
-                      key={ticket.code}
+                      key={ticket.code ?? `${ticket.name}-${index}`}
                       className="flex items-center gap-2 rounded-lg border border-dashed border-purple-400 bg-purple-50 px-2 py-1 text-xs"
                     >
                       <span className="text-muted-foreground">{ticket.name}</span>
@@ -293,13 +378,41 @@ const ReservationsPage = () => {
           <p className="text-sm font-bold text-foreground">
             {formatPrice(displayPrice(booking.total, currency), currency)}
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             {canCheckIn && (
               <Link
                 to={`/check-in/${row.booking.partyId}`}
                 className="rounded-full bg-purple-950 px-4 py-2 text-xs font-bold text-white hover:bg-purple-900"
               >
                 Check in guests
+              </Link>
+            )}
+            {canCompletePayment && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => startCheckout(row)}
+                className="rounded-full bg-purple-950 px-4 py-2 text-xs font-bold text-white hover:bg-purple-900 disabled:opacity-60"
+              >
+                {retryBusy ? "Redirecting..." : "Complete payment"}
+              </button>
+            )}
+            {canRetryPayment && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => startCheckout(row)}
+                className="rounded-full bg-purple-950 px-4 py-2 text-xs font-bold text-white hover:bg-purple-900 disabled:opacity-60"
+              >
+                {retryBusy ? "Redirecting..." : "Retry payment"}
+              </button>
+            )}
+            {canBookAgain && (
+              <Link
+                to={listingPath}
+                className="rounded-full border border-border px-4 py-2 text-xs font-bold hover:bg-muted"
+              >
+                Book again
               </Link>
             )}
             {canAnswer && (

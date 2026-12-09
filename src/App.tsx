@@ -25,6 +25,7 @@ import PartyDetailPage from "./pages/PartyDetail.page";
 import PropertiesPage from "./pages/PropertyLists.page";
 import PropertyDetailPage from "./pages/PropertyDetail.page";
 import ReservationsPage from "./pages/Reservations.page";
+import PayReturnPage from "./pages/PayReturn.page";
 import MessagesPage from "./pages/Messages.page";
 import CheckInPage from "./pages/CheckIn.page";
 import NotFoundPage from "./pages/NotFound.page";
@@ -214,6 +215,7 @@ function App() {
       <Route path="/favorites" element={<FavoritesPage />} />
       <Route path="/wishlist" element={<FavoritesPage />} />
       <Route path="/reservations" element={<ReservationsPage />} />
+      <Route path="/pay/return" element={<PayReturnPage />} />
       <Route path="/messages" element={<MessagesPage />} />
       <Route path="/messages/:id" element={<MessagesPage />} />
       <Route path="/check-in/:partyId" element={<CheckInPage />} />
