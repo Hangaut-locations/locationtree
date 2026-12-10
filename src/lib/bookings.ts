@@ -1,12 +1,15 @@
 import { adminCaller, axiosClient } from "../interceptors/http";
 import type {
+  BookingKind,
   BookingLists,
+  BookingPaymentStatusResponse,
   BookingStatus,
   CheckInResult,
   PartyBooking,
   PartyFriend,
   PartyGuestList,
   PropertyBooking,
+  RetryCheckoutResponse,
   TakenTime,
 } from "../types/booking";
 
@@ -17,6 +20,18 @@ export const takenTimesQueryKey = (propertyId: string) => [
   "taken",
   propertyId,
 ];
+export const bookingPaymentStatusQueryKey = (kind: BookingKind, id: string) =>
+  ["bookings", "payment-status", kind, id] as const;
+
+export const getBookingPaymentStatus = (kind: BookingKind, id: string) =>
+  adminCaller
+    .get<BookingPaymentStatusResponse>(`/bookings/${kind}/${id}/payment-status`)
+    .then((res) => res.data);
+
+export const retryBookingCheckout = (kind: BookingKind, id: string) =>
+  adminCaller
+    .post<RetryCheckoutResponse>(`/bookings/${kind}/${id}/checkout`)
+    .then((res) => res.data);
 
 export const getTrips = () =>
   adminCaller.get<BookingLists>("/bookings/trips").then((res) => res.data);
@@ -115,7 +130,7 @@ export const takePendingBooking = <T>(listingId: string): T | null => {
 };
 
 export const setBookingStatus = (
-  kind: "parties" | "properties",
+  kind: BookingKind,
   id: string,
   status: BookingStatus,
 ) => adminCaller.patch(`/bookings/${kind}/${id}/status`, { status });

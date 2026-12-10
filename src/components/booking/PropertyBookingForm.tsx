@@ -74,6 +74,7 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
   const [startTime, setStartTime] = useState("12:00");
   const [hours, setHours] = useState(2);
   const [guests, setGuests] = useState(1);
+  const [isRedirecting, setIsRedirecting] = useState(false);
   const perDay = property.charge_type === "day";
 
   const { data: taken = [] } = useQuery({
@@ -138,6 +139,11 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
     onSuccess: (booking) => {
       qc.invalidateQueries({ queryKey: tripsQueryKey });
       qc.invalidateQueries({ queryKey: takenTimesQueryKey(property._id) });
+      if (booking.checkout_url) {
+        setIsRedirecting(true);
+        window.location.assign(booking.checkout_url);
+        return;
+      }
       toast.success(
         booking.status === "confirmed"
           ? "You're booked! You can find it in Reservations."
@@ -146,6 +152,7 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
       navigate("/reservations?tab=trips");
     },
     onError: (err: ApiError) => {
+      setIsRedirecting(false);
       qc.invalidateQueries({ queryKey: takenTimesQueryKey(property._id) });
       toast.error(getErrorMessage(err, "Couldn't book this place, try again"));
     },
@@ -403,6 +410,7 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
         onClick={handleBook}
         disabled={
           isPending ||
+          isRedirecting ||
           isBlocked ||
           isBooked ||
           inPast ||
@@ -414,13 +422,15 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
         }
         className="mt-5 w-full rounded-xl bg-purple-500 py-3.5 text-sm font-bold text-white transition hover:bg-purple-600 disabled:opacity-60"
       >
-        {isPending
-          ? "Booking..."
-          : !user
-            ? "Log in to book"
-            : instant
-              ? "Book now"
-              : "Request to book"}
+        {isRedirecting
+          ? "Redirecting to payment..."
+          : isPending
+            ? "Booking..."
+            : !user
+              ? "Log in to book"
+              : instant
+                ? "Book now"
+                : "Request to book"}
       </button>
     </>
   );

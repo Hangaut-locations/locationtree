@@ -1,4 +1,20 @@
-export type BookingStatus = "pending" | "confirmed" | "declined" | "cancelled";
+export type BookingStatus =
+  | "pending"
+  | "confirmed"
+  | "declined"
+  | "cancelled"
+  | "awaiting_payment"
+  | "expired"
+  | "payment_failed";
+
+export type BookingKind = "party" | "property" | "parties" | "properties";
+
+export type CheckoutStatus =
+  | "pending"
+  | "paid"
+  | "expired"
+  | "cancelled"
+  | "refunded";
 
 export interface BookingGuest {
   _id: string;
@@ -23,6 +39,11 @@ interface BookingBase {
   charge_type?: "person" | "hour" | "day";
   price?: number;
   createdAt: string;
+  checkout_url?: string;
+  checkout_session_id?: string;
+  hold_expires_at?: string;
+  payment_reference?: string;
+  paid_at?: string;
 }
 
 /** One spot at a party. Only the guest who booked gets the codes back. */
@@ -89,4 +110,19 @@ export interface BookingLists {
 export interface TakenTime {
   start_at: string;
   end_at: string;
+}
+
+export interface BookingPaymentStatusResponse {
+  booking: PartyBooking | PropertyBooking;
+  status: BookingStatus;
+  checkout_status?: CheckoutStatus;
+  checkout_url?: string;
+  hold_expires_at?: string;
+}
+
+export interface RetryCheckoutResponse {
+  booking: PartyBooking | PropertyBooking;
+  checkout_url: string;
+  checkout_session_id?: string;
+  hold_expires_at?: string;
 }

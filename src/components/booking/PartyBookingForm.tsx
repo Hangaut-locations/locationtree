@@ -100,6 +100,7 @@ const PartyBookingForm = ({
   const [hours, setHours] = useState(2);
   const [days, setDays] = useState(1);
   const [friends, setFriends] = useState<PartyFriend[]>([]);
+  const [isRedirecting, setIsRedirecting] = useState(false);
   const friendRows = Array.from(
     { length: guests - 1 },
     (_, index) => friends[index] ?? { name: "", email: "" },
@@ -148,8 +149,13 @@ const PartyBookingForm = ({
         withoutTicket: choices.withoutTicket,
         ticketNames: choices.withoutTicket ? undefined : choices.ticketNames,
       }),
-    onSuccess: (_booking, choices) => {
+    onSuccess: (booking, choices) => {
       qc.invalidateQueries({ queryKey: tripsQueryKey });
+      if (booking.checkout_url) {
+        setIsRedirecting(true);
+        window.location.assign(booking.checkout_url);
+        return;
+      }
       toast.success(
         needsHost
           ? "Request sent. The host will accept or decline it."
@@ -159,8 +165,10 @@ const PartyBookingForm = ({
       );
       navigate("/reservations?tab=trips");
     },
-    onError: (err: ApiError) =>
-      toast.error(getErrorMessage(err, "Couldn't book this party, try again")),
+    onError: (err: ApiError) => {
+      setIsRedirecting(false);
+      toast.error(getErrorMessage(err, "Couldn't book this party, try again"));
+    },
   });
 
   useEffect(() => {
@@ -391,22 +399,26 @@ const PartyBookingForm = ({
       <button
         type="button"
         onClick={() => handleBook(false)}
-        disabled={isPending || missingName || soldOut || needTicket}
+        disabled={
+          isPending || isRedirecting || missingName || soldOut || needTicket
+        }
         className="mt-5 w-full rounded-xl bg-purple-500 py-3.5 text-sm font-bold text-white transition hover:bg-purple-600 disabled:opacity-60"
       >
-        {isPending
-          ? needsHost
-            ? "Sending..."
-            : "Booking..."
-          : user
+        {isRedirecting
+          ? "Redirecting to payment..."
+          : isPending
             ? needsHost
-              ? "Request to book"
-              : freeRsvp
-                ? "Book with a ticket"
-                : "Book now"
-            : needsHost
-              ? "Log in to request"
-              : "Log in to book"}
+              ? "Sending..."
+              : "Booking..."
+            : user
+              ? needsHost
+                ? "Request to book"
+                : freeRsvp
+                  ? "Book with a ticket"
+                  : "Book now"
+              : needsHost
+                ? "Log in to request"
+                : "Log in to book"}
       </button>
       {needTicket && (
         <p className="mt-3 text-center text-xs text-muted-foreground">
@@ -422,7 +434,7 @@ const PartyBookingForm = ({
         <button
           type="button"
           onClick={() => handleBook(true)}
-          disabled={isPending || missingName}
+          disabled={isPending || isRedirecting || missingName}
           className="mt-3 w-full rounded-xl border border-border py-3.5 text-sm font-bold transition hover:bg-muted disabled:opacity-60"
         >
           {user ? "Reserve without a ticket" : "Log in to reserve"}
