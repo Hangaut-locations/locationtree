@@ -1,3 +1,4 @@
+import { redirectToCheckout } from "pedxo-pay/browser";
 import { useState } from "react";
 import {
   CalendarCheck,
@@ -150,7 +151,7 @@ const ReservationsPage = () => {
     mutationFn: (row: Row) => retryBookingCheckout(row.kind, row.booking._id),
     onSuccess: (res) => {
       if (res.checkout_url) {
-        window.location.assign(res.checkout_url);
+        redirectToCheckout(res.checkout_url);
         return;
       }
       setRedirectingBookingId(null);

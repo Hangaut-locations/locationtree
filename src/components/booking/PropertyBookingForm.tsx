@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { redirectToCheckout } from "pedxo-pay/browser";
 import { CalendarDays } from "lucide-react";
 import { type DateRange } from "react-day-picker";
 import { Calendar } from "../../../components/ui/calendar";
@@ -141,7 +142,7 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
       qc.invalidateQueries({ queryKey: takenTimesQueryKey(property._id) });
       if (booking.checkout_url) {
         setIsRedirecting(true);
-        window.location.assign(booking.checkout_url);
+        redirectToCheckout(booking.checkout_url);
         return;
       }
       toast.success(
