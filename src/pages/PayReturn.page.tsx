@@ -1,3 +1,4 @@
+import { redirectToCheckout } from "pedxo-pay/browser"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertCircle, ArrowLeft, Clock, Loader2, RefreshCw, XCircle } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
@@ -89,7 +90,7 @@ const PayReturnPage = () => {
     onSuccess: (res) => {
       if (res.checkout_url) {
         setIsRedirecting(true)
-        window.location.assign(res.checkout_url)
+        redirectToCheckout(res.checkout_url)
         return
       }
       toast.error("Couldn't get a checkout link, try again")

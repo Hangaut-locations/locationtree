@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
+import { redirectToCheckout } from "pedxo-pay/browser";
 import { ChevronDown } from "lucide-react";
 import useAuth from "../hooks/useAuth";
 import useAppContext from "../hooks/useAppContext";
@@ -153,7 +154,7 @@ const PartyBookingForm = ({
       qc.invalidateQueries({ queryKey: tripsQueryKey });
       if (booking.checkout_url) {
         setIsRedirecting(true);
-        window.location.assign(booking.checkout_url);
+        redirectToCheckout(booking.checkout_url);
         return;
       }
       toast.success(
