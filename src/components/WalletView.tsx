@@ -1,14 +1,23 @@
+import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  Banknote,
-  Briefcase,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Calendar,
   CreditCard,
-  User,
+  Loader2,
+  Ticket,
   Wallet as WalletIcon,
 } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import useAppContext from "./hooks/useAppContext";
+import useAuth from "./hooks/useAuth";
+import {
+  getReservations,
+  getTrips,
+  reservationsQueryKey,
+  tripsQueryKey,
+} from "../lib/bookings";
 import { type CurrencyCode, displayPrice, formatPrice } from "../lib/currency";
 import type { WalletTransaction } from "../types/listing";
 
@@ -22,206 +31,379 @@ interface WalletViewProps {
   currency: CurrencyCode;
 }
 
-const VIRTUAL_ACCOUNT = "0123 4567 8901"; // placeholder virtual account for guest deposits
+interface BookingTxRow {
+  id: string;
+  direction: "paid" | "received";
+  kind: "Party" | "Home";
+  title: string;
+  guests: number;
+  counterparty: string;
+  status: string;
+  paymentStatus: string;
+  amountUsd: number;
+  createdAt: string;
+}
 
-export const WalletView: React.FC<WalletViewProps> = ({
-  mode,
-  hostBalance,
-  guestBalance,
-  transactions,
-  onDeposit,
-  onWithdraw,
-  currency,
-}) => {
-  const [amount, setAmount] = useState(0);
-  const [selectedAccount, setSelectedAccount] = useState("GTBank •• 8842");
-
-  const balance = mode === "host" ? hostBalance : guestBalance;
-  const isHost = mode === "host";
-
-  const actions = [
-    {
-      label: isHost ? "Withdraw to bank" : "Deposit money",
-      handler: () => onDeposit(Math.max(1, amount)),
-    },
-    {
-      label: isHost ? "Add funds" : "Withdraw",
-      handler: () => onWithdraw(Math.max(1, amount)),
-    },
-  ];
-
+function isSettledBooking(b: {
+  total?: number;
+  status?: string;
+  payment_status?: string;
+}): boolean {
+  if (!b || Number(b.total || 0) <= 0) return false;
+  const pStatus = String(b.payment_status || "").toLowerCase();
+  const status = String(b.status || "").toLowerCase();
   return (
-    <div className="flex flex-col justify-center items-center mx-auto max-w-4xl px-4 md:px-8 py-8 animate-in fade-in slide-in-from-bottom-4 duration-200 ease-out">
-      <h1 className="text-[#222] text-2xl text-center font-bold">
-        Coming soon
-      </h1>
+    pStatus === "paid" ||
+    pStatus === "refunded" ||
+    status === "confirmed" ||
+    status === "completed"
+  );
+}
 
-      <p className="text-sm text-gray-600 mt-1">
-        This feature will be available very soon!
-      </p>
-    </div>
+function guestDisplayName(guest: any): string {
+  if (!guest || typeof guest === "string") return "Hangaut Guest";
+  const full = `${guest.firstName || ""} ${guest.lastName || ""}`.trim();
+  return full || guest.email || "Hangaut Guest";
+}
+
+export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
+  const { data: user, isLoading: userLoading } = useAuth();
+  const { setIsAuthModal } = useAppContext();
+  const [filter, setFilter] = useState<"all" | "paid" | "received">("all");
+
+  const tripsQuery = useQuery({
+    queryKey: tripsQueryKey,
+    queryFn: getTrips,
+    enabled: Boolean(user),
+  });
+
+  const reservationsQuery = useQuery({
+    queryKey: reservationsQueryKey,
+    queryFn: getReservations,
+    enabled: Boolean(user),
+  });
+
+  const rows = useMemo<BookingTxRow[]>(() => {
+    const out: BookingTxRow[] = [];
+
+    const trips = tripsQuery.data;
+    if (trips) {
+      for (const p of trips.parties || []) {
+        if (!isSettledBooking(p)) continue;
+        out.push({
+          id: `paid-party-${p._id}`,
+          direction: "paid",
+          kind: "Party",
+          title: p.title || "Party Ticket Booking",
+          guests: p.guests || 1,
+          counterparty: "Hangaut Checkout",
+          status: p.status,
+          paymentStatus: (p as { payment_status?: string }).payment_status || "paid",
+          amountUsd: Number(p.total || 0),
+          createdAt: p.paid_at || p.createdAt || new Date().toISOString(),
+        });
+      }
+      for (const h of trips.properties || []) {
+        if (!isSettledBooking(h)) continue;
+        out.push({
+          id: `paid-home-${h._id}`,
+          direction: "paid",
+          kind: "Home",
+          title: h.title || "Home Stay Booking",
+          guests: h.guests || 1,
+          counterparty: "Hangaut Checkout",
+          status: h.status,
+          paymentStatus: (h as { payment_status?: string }).payment_status || "paid",
+          amountUsd: Number(h.total || 0),
+          createdAt: h.paid_at || h.createdAt || new Date().toISOString(),
+        });
+      }
+    }
+
+    const res = reservationsQuery.data;
+    if (res) {
+      for (const p of res.parties || []) {
+        if (!isSettledBooking(p)) continue;
+        out.push({
+          id: `recv-party-${p._id}`,
+          direction: "received",
+          kind: "Party",
+          title: p.title || "Party Ticket Booking",
+          guests: p.guests || 1,
+          counterparty: guestDisplayName(p.guestId),
+          status: p.status,
+          paymentStatus: (p as { payment_status?: string }).payment_status || "paid",
+          amountUsd: Number(p.total || 0),
+          createdAt: p.paid_at || p.createdAt || new Date().toISOString(),
+        });
+      }
+      for (const h of res.properties || []) {
+        if (!isSettledBooking(h)) continue;
+        out.push({
+          id: `recv-home-${h._id}`,
+          direction: "received",
+          kind: "Home",
+          title: h.title || "Home Stay Booking",
+          guests: h.guests || 1,
+          counterparty: guestDisplayName(h.guestId),
+          status: h.status,
+          paymentStatus: (h as { payment_status?: string }).payment_status || "paid",
+          amountUsd: Number(h.total || 0),
+          createdAt: h.paid_at || h.createdAt || new Date().toISOString(),
+        });
+      }
+    }
+
+    return out.sort(
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+  }, [tripsQuery.data, reservationsQuery.data]);
+
+  const totalPaidUsd = useMemo(
+    () =>
+      rows
+        .filter((r) => r.direction === "paid")
+        .reduce((sum, r) => sum + r.amountUsd, 0),
+    [rows],
+  );
+  const totalReceivedUsd = useMemo(
+    () =>
+      rows
+        .filter((r) => r.direction === "received")
+        .reduce((sum, r) => sum + r.amountUsd, 0),
+    [rows],
   );
 
-  // return (
-  //   // <div className="mx-auto max-w-4xl px-4 md:px-8 py-8 space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-200 ease-out">
-  //   //   {/* Header */}
-  //   //   <div className="flex items-center gap-3">
-  //   //     <div className="h-12 w-12 rounded-2xl bg-purple-950/10 text-purple-950 dark:text-purple-300 flex items-center justify-center">
-  //   //       <WalletIcon className="h-6 w-6" />
-  //   //     </div>
-  //   //     <div>
-  //   //       <h1 className="text-xl font-semibold text-foreground tracking-tight">
-  //   //         {isHost ? "Host Wallet" : "Wallet & Payments"}
-  //   //       </h1>
-  //   //       <p className="text-xs text-muted-foreground">
-  //   //         {isHost
-  //   //           ? "Your earnings from parties and property listings. Withdraw anytime to your bank."
-  //   //           : "Deposit money to pay for bookings and reservations."}
-  //   //       </p>
-  //   //     </div>
-  //   //   </div>
+  const visibleRows = useMemo(
+    () =>
+      filter === "all" ? rows : rows.filter((r) => r.direction === filter),
+    [rows, filter],
+  );
 
-  //   //   {/* Balance card */}
-  //   //   <div className="rounded-[28px] border border-border bg-card p-6 md:p-8 shadow-sm bg-linear-to-br from-purple-950 to-purple-800 text-white">
-  //   //     <p className="text-xs uppercase tracking-widest text-white/70">
-  //   //       Available balance
-  //   //     </p>
-  //   //     <h1 className="mt-2 text-4xl font-semibold tracking-tight">
-  //   //       {formatPrice(displayPrice(balance, currency), currency)}
-  //   //     </h1>
-  //   //     <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-white/80">
-  //   //       {isHost ? (
-  //   //         <span className="flex items-center gap-1.5">
-  //   //           <Briefcase className="h-4 w-4" /> Host earnings
-  //   //         </span>
-  //   //       ) : (
-  //   //         <span className="flex items-center gap-1.5">
-  //   //           <CreditCard className="h-4 w-4" /> Guest payments
-  //   //         </span>
-  //   //       )}
-  //   //       <span className="text-white/50">·</span>
-  //   //       <span>{currency}</span>
-  //   //     </div>
-  //   //   </div>
+  if (userLoading) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 md:px-8 py-14 text-center">
+        <Loader2 className="mx-auto h-8 w-8 animate-spin text-purple-700" />
+        <p className="mt-2 text-sm text-muted-foreground">Loading wallet...</p>
+      </div>
+    );
+  }
 
-  //   //   {/* Amount + actions */}
-  //   //   <div className="rounded-3xl border border-border bg-card p-6 space-y-4">
-  //   //     <div className="flex items-center justify-center gap-3">
-  //   //       <span className="text-4xl font-semibold text-foreground">
-  //   //         {currency === "NGN" ? "₦" : "$"}
-  //   //       </span>
-  //   //       <input
-  //   //         type="number"
-  //   //         min={1}
-  //   //         value={amount}
-  //   //         onChange={(e) => setAmount(Number(e.target.value) || 0)}
-  //   //         className="w-40 border-b border-border text-center text-4xl font-semibold text-foreground outline-none bg-transparent"
-  //   //         placeholder="0"
-  //   //       />
-  //   //     </div>
-  //   //     <div className="flex flex-wrap gap-3 justify-center">
-  //   //       {actions.map((a, i) => (
-  //   //         <button
-  //   //           key={a.label}
-  //   //           onClick={a.handler}
-  //   //           className={`flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-medium transition-all duration-200 ease active:scale-97 cursor-pointer ${
-  //   //             i === 0
-  //   //               ? "bg-purple-950 text-white hover:bg-purple-900"
-  //   //               : "border border-border text-foreground hover:bg-muted"
-  //   //           }`}
-  //   //         >
-  //   //           {i === 0 ? (
-  //   //             <ArrowDownToLine className="h-4 w-4" />
-  //   //           ) : (
-  //   //             <ArrowUpFromLine className="h-4 w-4" />
-  //   //           )}
-  //   //           <span>{a.label}</span>
-  //   //         </button>
-  //   //       ))}
-  //   //     </div>
+  if (!user) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 md:px-8 py-14">
+        <div className="rounded-3xl border border-dashed border-border bg-card p-10 text-center">
+          <WalletIcon className="mx-auto h-10 w-10 text-purple-900 mb-3" />
+          <h1 className="text-xl font-bold text-foreground">
+            Sign in to view your Hangaut Wallet
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            View all paid bookings and host booking earnings linked to your account.
+          </p>
+          <button
+            type="button"
+            onClick={() => setIsAuthModal(true)}
+            className="mt-5 rounded-full bg-purple-950 px-6 py-2.5 text-sm font-bold text-white hover:bg-purple-900 cursor-pointer"
+          >
+            Log in
+          </button>
+        </div>
+      </div>
+    );
+  }
 
-  //   //     {/* Guest virtual account notice */}
-  //   //     {!isHost && (
-  //   //       <div className="rounded-2xl border border-border/60 bg-muted/30 p-4 flex items-center gap-3">
-  //   //         <Banknote className="h-5 w-5 text-purple-950 dark:text-purple-300 shrink-0" />
-  //   //         <p className="text-xs font-semibold text-muted-foreground">
-  //   //           Fund your wallet via your virtual account number{" "}
-  //   //           <span className="font-semibold text-foreground">
-  //   //             {VIRTUAL_ACCOUNT}
-  //   //           </span>
-  //   //           . Deposits reflect automatically.
-  //   //         </p>
-  //   //       </div>
-  //   //     )}
-  //   //   </div>
+  const isLoading = tripsQuery.isLoading || reservationsQuery.isLoading;
 
-  //   //   {/* Withdraw bank account */}
-  //   //   {isHost && (
-  //   //     <div className="rounded-3xl border border-border bg-card p-6 space-y-3">
-  //   //       <p className="text-sm text-foreground">
-  //   //         Withdraw to your bank account
-  //   //       </p>
-  //   //       <div className="flex flex-col sm:flex-row gap-3">
-  //   //         <select
-  //   //           value={selectedAccount}
-  //   //           onChange={(e) => setSelectedAccount(e.target.value)}
-  //   //           className="flex-1 rounded-full border border-border bg-card px-5 py-3 text-sm font-semibold text-foreground outline-none cursor-pointer"
-  //   //         >
-  //   //           <option>GTBank •• 8842</option>
-  //   //           <option>Zenith •• 2231</option>
-  //   //           <option>Kuda •• 9107</option>
-  //   //         </select>
-  //   //         <button
-  //   //           onClick={() => onWithdraw(Math.max(1, amount))}
-  //   //           className="rounded-full border border-border px-5 py-2 text-sm text-foreground hover:bg-muted transition-colors cursor-pointer"
-  //   //         >
-  //   //           Withdraw
-  //   //         </button>
-  //   //       </div>
-  //   //     </div>
-  //   //   )}
+  return (
+    <div className="mx-auto max-w-4xl px-4 md:px-8 py-8 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-200 ease-out">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="h-12 w-12 rounded-2xl bg-purple-950/10 text-purple-950 dark:text-purple-300 flex items-center justify-center">
+            <WalletIcon className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-foreground tracking-tight">
+              Hangaut Bookings Wallet
+            </h1>
+            <p className="text-xs text-muted-foreground">
+              All bookings you&apos;ve paid for and received via Pedxo Pay.
+            </p>
+          </div>
+        </div>
+        <a
+          href="https://wallet.pedxo.com/dashboard/transactions"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted transition"
+        >
+          <CreditCard className="h-3.5 w-3.5" />
+          <span>Open Pedxo Wallet</span>
+        </a>
+      </div>
 
-  //   //   {/* Transactions */}
-  //   //   <div className="rounded-3xl border border-border bg-card p-6 pb-2">
-  //   //     <div className="flex items-center gap-2 mb-4">
-  //   //       <User className="h-4 w-4 text-purple-950 dark:text-purple-300" />
-  //   //       <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
-  //   //         Transactions
-  //   //       </h3>
-  //   //     </div>
-  //   //     {transactions.length === 0 ? (
-  //   //       <p className="text-sm text-muted-foreground pb-4">
-  //   //         No transactions yet.{" "}
-  //   //         {isHost
-  //   //           ? "Earnings appear here as guests book."
-  //   //           : "Deposits and payments appear here."}
-  //   //       </p>
-  //   //     ) : (
-  //   //       <div className="divide-y divide-border/50">
-  //   //         {transactions.map((tx) => (
-  //   //           <div
-  //   //             key={tx.id}
-  //   //             className="flex items-center justify-between py-3"
-  //   //           >
-  //   //             <div>
-  //   //               <p className="text-sm font-semibold text-foreground">
-  //   //                 {tx.label}
-  //   //               </p>
-  //   //               <p className="text-[11px] font-semibold text-muted-foreground">
-  //   //                 {tx.date}
-  //   //               </p>
-  //   //             </div>
-  //   //             <span
-  //   //               className={`text-sm font-semibold ${tx.type === "credit" ? "text-green-600" : "text-foreground"}`}
-  //   //             >
-  //   //               {tx.type === "credit" ? "+" : "−"}
-  //   //               {formatPrice(displayPrice(tx.amount, currency), currency)}
-  //   //             </span>
-  //   //           </div>
-  //   //         ))}
-  //   //       </div>
-  //   //     )}
-  //   //   </div>
-  //   // </div>
-  // );
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-3xl border border-border bg-card p-5">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            Total Received (Host)
+          </p>
+          <p className="mt-1.5 text-2xl font-extrabold text-emerald-600">
+            +{formatPrice(displayPrice(totalReceivedUsd, currency), currency)}
+          </p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {rows.filter((r) => r.direction === "received").length} host bookings
+          </p>
+        </div>
+
+        <div className="rounded-3xl border border-border bg-card p-5">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            Total Paid (Guest)
+          </p>
+          <p className="mt-1.5 text-2xl font-extrabold text-foreground">
+            {formatPrice(displayPrice(totalPaidUsd, currency), currency)}
+          </p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {rows.filter((r) => r.direction === "paid").length} trips booked
+          </p>
+        </div>
+
+        <div className="rounded-3xl border border-border bg-card p-5">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            Total Transactions
+          </p>
+          <p className="mt-1.5 text-2xl font-extrabold text-foreground">
+            {rows.length}
+          </p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            Settled booking payments
+          </p>
+        </div>
+      </div>
+
+      {/* Filter Tabs + Transactions List */}
+      <div className="rounded-3xl border border-border bg-card p-5 md:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
+            Booking Transactions
+          </h2>
+          <div className="flex items-center gap-1.5">
+            {(
+              [
+                { id: "all", label: `All (${rows.length})` },
+                {
+                  id: "received",
+                  label: `Received (${rows.filter((r) => r.direction === "received").length})`,
+                },
+                {
+                  id: "paid",
+                  label: `Paid (${rows.filter((r) => r.direction === "paid").length})`,
+                },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  filter === tab.id
+                    ? "bg-purple-950 text-white"
+                    : "border border-border text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {isLoading ? (
+          <div className="py-10 text-center text-xs text-muted-foreground">
+            Loading booking transactions...
+          </div>
+        ) : visibleRows.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-border py-10 text-center text-xs text-muted-foreground">
+            No paid or received booking transactions found yet.
+          </div>
+        ) : (
+          <div className="divide-y divide-border/60">
+            {visibleRows.map((tx) => {
+              const isReceived = tx.direction === "received";
+              return (
+                <div
+                  key={tx.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3.5"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div
+                      className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                        isReceived
+                          ? "bg-emerald-50 text-emerald-600"
+                          : "bg-purple-950/10 text-purple-950"
+                      }`}
+                    >
+                      {isReceived ? (
+                        <ArrowDownLeft className="h-4 w-4" />
+                      ) : (
+                        <ArrowUpRight className="h-4 w-4" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-bold text-foreground truncate">
+                          {tx.title}
+                        </p>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                          <Ticket className="h-3 w-3" />
+                          {tx.kind} · {tx.guests}{" "}
+                          {tx.kind === "Party" ? "ticket" : "guest"}
+                          {tx.guests === 1 ? "" : "s"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground flex flex-wrap items-center gap-2">
+                        <span>
+                          {isReceived
+                            ? `From ${tx.counterparty}`
+                            : `Paid via ${tx.counterparty}`}
+                        </span>
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="h-3 w-3" />
+                          {new Date(tx.createdAt).toLocaleString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-left sm:text-right shrink-0 pl-12 sm:pl-0">
+                    <p
+                      className={`text-sm font-extrabold ${
+                        isReceived ? "text-emerald-600" : "text-foreground"
+                      }`}
+                    >
+                      {isReceived ? "+" : "−"}
+                      {formatPrice(
+                        displayPrice(tx.amountUsd, currency),
+                        currency,
+                      )}
+                    </p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      {tx.paymentStatus}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 };
