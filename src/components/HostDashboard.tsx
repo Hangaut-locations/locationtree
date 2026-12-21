@@ -6,9 +6,10 @@ import {
   Wallet as WalletIcon,
 } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { HostProfile, Listing, WalletTransaction } from "../types/listing";
+import { HostPayoutBanner } from "./HostPayoutBanner";
 import { ListingEditor } from "./ListingEditor";
 import { WalletView } from "./WalletView";
 import { HostProfilePage } from "./HostProfile";
@@ -51,6 +52,13 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
       ? requested
       : "profile";
   });
+
+  useEffect(() => {
+    const requested = searchParams.get("p");
+    if (requested === "listings" || requested === "wallet" || requested === "profile") {
+      setSection(requested);
+    }
+  }, [searchParams]);
   const [editing, setEditing] = useState<null | {
     listing: Listing | null;
     mode: "party" | "property";
@@ -117,6 +125,8 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
         </div>
 
         <NotSignedInWrapper>
+          <HostPayoutBanner onLinkClick={() => setSection("wallet")} />
+
           {/* PROFILE SECTION */}
           {section === "profile" && (
             <HostProfilePage

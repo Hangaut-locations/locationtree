@@ -24,7 +24,12 @@ import {
   reservationsQueryKey,
   tripsQueryKey,
 } from "../lib/bookings";
-import { type CurrencyCode, displayPrice, formatPrice } from "../lib/currency";
+import {
+  type CurrencyCode,
+  displayPrice,
+  formatPrice,
+  symbolFor,
+} from "../lib/currency";
 import type { WalletTransaction } from "../types/listing";
 
 interface WalletViewProps {
@@ -75,7 +80,12 @@ function guestDisplayName(guest: any): string {
 export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
   const qc = useQueryClient();
   const { data: user, isLoading: userLoading } = useAuth();
-  const { setIsAuthModal } = useAppContext();
+  const {
+    setIsAuthModal,
+    currency: contextCurrency,
+    setIsCurrencyModal,
+  } = useAppContext();
+  const activeCurrency = contextCurrency || currency;
   const [filter, setFilter] = useState<"all" | "paid" | "received">("all");
   const [pedxoEmail, setPedxoEmail] = useState("");
   const [pedxoPassword, setPedxoPassword] = useState("");
@@ -100,8 +110,10 @@ export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
       pedxoWalletPassword?: string;
       payoutSchedule: "weekly" | "monthly";
     }) => adminCaller.patch("/users/profile", payload).then((r) => r.data),
-    onSuccess: () => {
+    onSuccess: (updatedUser) => {
       setPedxoPassword("");
+      qc.setQueryData(["profile"], updatedUser);
+      void qc.invalidateQueries({ queryKey: ["profile"] });
       void qc.invalidateQueries({ queryKey: ["auth"] });
       toast.success("Host Pedxo payout wallet updated!");
     },
@@ -273,15 +285,28 @@ export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
             </p>
           </div>
         </div>
-        <a
-          href="https://wallet.pedxo.com/dashboard/transactions"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted transition"
-        >
-          <CreditCard className="h-3.5 w-3.5" />
-          <span>Open Pedxo Wallet</span>
-        </a>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsCurrencyModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-muted transition cursor-pointer"
+            title="Change display currency"
+          >
+            <span>
+              {symbolFor(activeCurrency)} {activeCurrency}
+            </span>
+            <span className="text-[10px] text-muted-foreground">Change</span>
+          </button>
+          <a
+            href="https://wallet.pedxo.com/dashboard/transactions"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted transition"
+          >
+            <CreditCard className="h-3.5 w-3.5" />
+            <span>Open Pedxo Wallet</span>
+          </a>
+        </div>
       </div>
 
       {/* Summary Cards */}
@@ -291,7 +316,11 @@ export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
             Total Received (Host)
           </p>
           <p className="mt-1.5 text-2xl font-extrabold text-emerald-600">
-            +{formatPrice(displayPrice(totalReceivedUsd, currency), currency)}
+            +
+            {formatPrice(
+              displayPrice(totalReceivedUsd, activeCurrency),
+              activeCurrency,
+            )}
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             {rows.filter((r) => r.direction === "received").length} host bookings
@@ -303,7 +332,10 @@ export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
             Total Paid (Guest)
           </p>
           <p className="mt-1.5 text-2xl font-extrabold text-foreground">
-            {formatPrice(displayPrice(totalPaidUsd, currency), currency)}
+            {formatPrice(
+              displayPrice(totalPaidUsd, activeCurrency),
+              activeCurrency,
+            )}
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             {rows.filter((r) => r.direction === "paid").length} trips booked
@@ -537,8 +569,8 @@ export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
                     >
                       {isReceived ? "+" : "−"}
                       {formatPrice(
-                        displayPrice(tx.amountUsd, currency),
-                        currency,
+                        displayPrice(tx.amountUsd, activeCurrency),
+                        activeCurrency,
                       )}
                     </p>
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">

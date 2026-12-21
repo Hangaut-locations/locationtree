@@ -1,11 +1,14 @@
-import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Navbar } from "../Navbar";
 import { AuthModal } from "../AuthModal";
 import { Footer } from "../Footer";
 import { SideMenu } from "../SideMenu";
+import { HostPayoutBanner } from "../HostPayoutBanner";
 import useAuth from "../hooks/useAuth";
 import useAppContext from "../hooks/useAppContext";
 import { CurrencyModal } from "../CurrencyModal";
+import { adminCaller } from "../../interceptors/http";
 import { logout } from "../../lib/session";
 import { StoriesProvider } from "../stories/Stories";
 
@@ -17,6 +20,7 @@ const AppLayout = ({
   footer?: boolean;
 }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { data } = useAuth();
   const {
     isSideMenu,
@@ -28,7 +32,31 @@ const AppLayout = ({
     setCurrency,
   } = useAppContext();
   const isLoggedIn = Boolean(data);
-  const viewMode = window.location.pathname.includes("host") ? "host" : "guest";
+  const needsWalletLink =
+    isLoggedIn &&
+    !String((data as { pedxoWalletEmail?: string })?.pedxoWalletEmail || "").trim();
+
+  const { data: myParties = [] } = useQuery<unknown[]>({
+    queryKey: ["my-parties"],
+    queryFn: () => adminCaller.get("/parties/mine").then((res) => res.data),
+    enabled: needsWalletLink,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const { data: myProperties = [] } = useQuery<unknown[]>({
+    queryKey: ["my-properties"],
+    queryFn: () => adminCaller.get("/property/mine").then((res) => res.data),
+    enabled: needsWalletLink,
+    staleTime: 5 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const isExistingHostWithoutWallet =
+    needsWalletLink &&
+    ((Array.isArray(myParties) && myParties.length > 0) ||
+      (Array.isArray(myProperties) && myProperties.length > 0));
+  const viewMode = location.pathname.includes("host") ? "host" : "guest";
 
   const goTo = (path: string) => {
     setIsSideMenu(false);
@@ -66,6 +94,11 @@ const AppLayout = ({
     <StoriesProvider>
     <div className="flex flex-col min-h-screen">
       <Navbar />
+      {isExistingHostWithoutWallet && !location.pathname.includes("/host") && (
+        <div className="mx-auto w-full max-w-7xl px-4 lg:px-8 pt-4">
+          <HostPayoutBanner compact />
+        </div>
+      )}
       <main className="grow">{children}</main>
       {footer && (
         <Footer
