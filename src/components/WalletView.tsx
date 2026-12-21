@@ -5,8 +5,6 @@ import {
   Calendar,
   CheckCircle2,
   CreditCard,
-  Eye,
-  EyeOff,
   Loader2,
   Ticket,
   Wallet as WalletIcon,
@@ -78,8 +76,6 @@ export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
   const { setIsAuthModal } = useAppContext();
   const [filter, setFilter] = useState<"all" | "paid" | "received">("all");
   const [pedxoEmail, setPedxoEmail] = useState("");
-  const [pedxoPassword, setPedxoPassword] = useState("");
-  const [showPedxoPassword, setShowPedxoPassword] = useState(false);
   const [payoutSchedule, setPayoutSchedule] = useState<"weekly" | "monthly">(
     "weekly",
   );
@@ -97,17 +93,15 @@ export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
   const linkPedxoMutation = useMutation({
     mutationFn: (payload: {
       pedxoWalletEmail: string;
-      pedxoWalletPassword?: string;
       payoutSchedule: "weekly" | "monthly";
     }) => adminCaller.patch("/users/profile", payload).then((r) => r.data),
     onSuccess: () => {
-      setPedxoPassword("");
       void qc.invalidateQueries({ queryKey: ["auth"] });
       toast.success("Host Pedxo payout wallet updated!");
     },
     onError: (err: ApiError) => {
       toast.error(
-        getErrorMessage(err, "Could not verify your Pedxo Pay email and password."),
+        getErrorMessage(err, "Could not verify that Pedxo Pay email."),
       );
     },
   });
@@ -355,26 +349,8 @@ export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const cleanEmail = pedxoEmail.trim();
-            const savedEmail = String(
-              (user as { pedxoWalletEmail?: string }).pedxoWalletEmail || "",
-            )
-              .trim()
-              .toLowerCase();
-            const isChangingEmail =
-              Boolean(cleanEmail) &&
-              cleanEmail.toLowerCase() !== savedEmail;
-            if (isChangingEmail && !pedxoPassword.trim()) {
-              toast.error(
-                "Please enter your Pedxo Pay password to link this wallet.",
-              );
-              return;
-            }
             linkPedxoMutation.mutate({
-              pedxoWalletEmail: cleanEmail,
-              ...(pedxoPassword.trim()
-                ? { pedxoWalletPassword: pedxoPassword }
-                : {}),
+              pedxoWalletEmail: pedxoEmail.trim(),
               payoutSchedule,
             });
           }}
@@ -385,36 +361,14 @@ export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
             placeholder="Your verified Pedxo Pay email (e.g. host@pedxo.com)"
             value={pedxoEmail}
             onChange={(e) => setPedxoEmail(e.target.value)}
-            className="sm:col-span-4 rounded-full border border-border bg-background px-4 py-2.5 text-xs text-foreground outline-none focus:border-purple-900"
+            className="sm:col-span-6 rounded-full border border-border bg-background px-4 py-2.5 text-xs text-foreground outline-none focus:border-purple-900"
           />
-          <div className="relative sm:col-span-3">
-            <input
-              type={showPedxoPassword ? "text" : "password"}
-              autoComplete="current-password"
-              placeholder="Pedxo Pay password"
-              value={pedxoPassword}
-              onChange={(e) => setPedxoPassword(e.target.value)}
-              className="w-full rounded-full border border-border bg-background pl-4 pr-9 py-2.5 text-xs text-foreground outline-none focus:border-purple-900"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPedxoPassword((prev) => !prev)}
-              aria-label={showPedxoPassword ? "Hide password" : "Show password"}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              {showPedxoPassword ? (
-                <EyeOff className="h-3.5 w-3.5" />
-              ) : (
-                <Eye className="h-3.5 w-3.5" />
-              )}
-            </button>
-          </div>
           <select
             value={payoutSchedule}
             onChange={(e) =>
               setPayoutSchedule(e.target.value as "weekly" | "monthly")
             }
-            className="sm:col-span-2 rounded-full border border-border bg-background px-3 py-2.5 text-xs font-semibold text-foreground outline-none cursor-pointer"
+            className="sm:col-span-3 rounded-full border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground outline-none cursor-pointer"
           >
             <option value="weekly">Weekly unlock (7 days)</option>
             <option value="monthly">Monthly unlock (30 days)</option>
@@ -424,7 +378,7 @@ export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
             disabled={linkPedxoMutation.isPending}
             className="sm:col-span-3 rounded-full bg-purple-950 px-5 py-2.5 text-xs font-bold text-white hover:bg-purple-900 disabled:opacity-60 cursor-pointer"
           >
-            {linkPedxoMutation.isPending ? "Verifying..." : "Save Payout Wallet"}
+            {linkPedxoMutation.isPending ? "Saving..." : "Save Payout Wallet"}
           </button>
         </form>
       </div>
