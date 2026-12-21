@@ -327,7 +327,15 @@ export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
             <p className="text-xs text-muted-foreground">
               Receive 85% of every booking on your listings directly into your
               Pedxo Pay wallet (15% Hangaut platform fee). Earnings unlock on
-              your payout schedule.
+              your payout schedule.{' '}
+              <a
+                href="https://wallet.pedxo.com/create-account"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-purple-950 underline hover:opacity-80"
+              >
+                Create a Pedxo Wallet →
+              </a>
             </p>
           </div>
           {Boolean((user as { pedxoWalletEmail?: string }).pedxoWalletEmail) && (
