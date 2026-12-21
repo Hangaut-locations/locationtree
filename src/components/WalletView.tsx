@@ -1,17 +1,21 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownLeft,
   ArrowUpRight,
   Calendar,
+  CheckCircle2,
   CreditCard,
   Loader2,
   Ticket,
   Wallet as WalletIcon,
 } from "lucide-react";
 import type React from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "react-hot-toast";
 import useAppContext from "./hooks/useAppContext";
 import useAuth from "./hooks/useAuth";
+import { adminCaller } from "../interceptors/http";
+import { getErrorMessage, type ApiError } from "../lib/errors";
 import {
   getReservations,
   getTrips,
@@ -67,9 +71,40 @@ function guestDisplayName(guest: any): string {
 }
 
 export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
+  const qc = useQueryClient();
   const { data: user, isLoading: userLoading } = useAuth();
   const { setIsAuthModal } = useAppContext();
   const [filter, setFilter] = useState<"all" | "paid" | "received">("all");
+  const [pedxoEmail, setPedxoEmail] = useState("");
+  const [payoutSchedule, setPayoutSchedule] = useState<"weekly" | "monthly">(
+    "weekly",
+  );
+
+  useEffect(() => {
+    if (!user) return;
+    const u = user as typeof user & {
+      pedxoWalletEmail?: string;
+      payoutSchedule?: "weekly" | "monthly";
+    };
+    setPedxoEmail(u.pedxoWalletEmail || "");
+    setPayoutSchedule(u.payoutSchedule === "monthly" ? "monthly" : "weekly");
+  }, [user]);
+
+  const linkPedxoMutation = useMutation({
+    mutationFn: (payload: {
+      pedxoWalletEmail: string;
+      payoutSchedule: "weekly" | "monthly";
+    }) => adminCaller.patch("/users/profile", payload).then((r) => r.data),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["auth"] });
+      toast.success("Host Pedxo payout wallet updated!");
+    },
+    onError: (err: ApiError) => {
+      toast.error(
+        getErrorMessage(err, "Could not verify that Pedxo Pay email."),
+      );
+    },
+  });
 
   const tripsQuery = useQuery({
     queryKey: tripsQueryKey,
@@ -280,6 +315,64 @@ export const WalletView: React.FC<WalletViewProps> = ({ currency }) => {
             Settled booking payments
           </p>
         </div>
+      </div>
+
+      {/* Host Payout Wallet (85% Direct + 15% Platform Fee) */}
+      <div className="rounded-3xl border border-border bg-card p-5 md:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-foreground">
+              Host Payout Wallet (Pedxo Pay)
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Receive 85% of every booking on your listings directly into your
+              Pedxo Pay wallet (15% Hangaut platform fee). Earnings unlock on
+              your payout schedule.
+            </p>
+          </div>
+          {Boolean((user as { pedxoWalletEmail?: string }).pedxoWalletEmail) && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-700 shrink-0">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Linked
+            </span>
+          )}
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            linkPedxoMutation.mutate({
+              pedxoWalletEmail: pedxoEmail.trim(),
+              payoutSchedule,
+            });
+          }}
+          className="grid grid-cols-1 sm:grid-cols-12 gap-3"
+        >
+          <input
+            type="email"
+            placeholder="Your verified Pedxo Pay email (e.g. host@pedxo.com)"
+            value={pedxoEmail}
+            onChange={(e) => setPedxoEmail(e.target.value)}
+            className="sm:col-span-6 rounded-full border border-border bg-background px-4 py-2.5 text-xs text-foreground outline-none focus:border-purple-900"
+          />
+          <select
+            value={payoutSchedule}
+            onChange={(e) =>
+              setPayoutSchedule(e.target.value as "weekly" | "monthly")
+            }
+            className="sm:col-span-3 rounded-full border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground outline-none cursor-pointer"
+          >
+            <option value="weekly">Weekly unlock (7 days)</option>
+            <option value="monthly">Monthly unlock (30 days)</option>
+          </select>
+          <button
+            type="submit"
+            disabled={linkPedxoMutation.isPending}
+            className="sm:col-span-3 rounded-full bg-purple-950 px-5 py-2.5 text-xs font-bold text-white hover:bg-purple-900 disabled:opacity-60 cursor-pointer"
+          >
+            {linkPedxoMutation.isPending ? "Saving..." : "Save Payout Wallet"}
+          </button>
+        </form>
       </div>
 
       {/* Filter Tabs + Transactions List */}
