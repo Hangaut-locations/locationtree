@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Route, Routes, useNavigate } from "react-router-dom";
 import { HostPropertyWizard } from "./components/HostPropertyWizard";
 import { HostChooser } from "./components/HostChooser";
@@ -47,6 +47,18 @@ const DEFAULT_WALLET: Wallet = {
 };
 
 function App() {
+  useEffect(() => {
+    const pedxoApiUrl = (
+      import.meta.env.VITE_PEDXO_API_URL || "https://pedxo-pay-702a.onrender.com"
+    )
+      .trim()
+      .replace(/\/+$/, "");
+    if (!pedxoApiUrl) return;
+    fetch(`${pedxoApiUrl}/`, { mode: "no-cors", cache: "no-store" }).catch(
+      () => {},
+    );
+  }, []);
+
   const [activeTab, setActiveTab] = useState<"location" | "planning">(
     "location",
   );
