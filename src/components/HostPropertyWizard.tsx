@@ -21,7 +21,9 @@ import { adminCaller, formClient } from "../interceptors/http";
 import toast from "react-hot-toast";
 import PartyTypeSkeleton from "./parties/CreatePartySkeleton";
 import useRequireLogin from "./hooks/useRequireLogin";
+import useAuth from "./hooks/useAuth";
 import useAppContext from "./hooks/useAppContext";
+import { HostWalletLinkGate } from "./HostPayoutBanner";
 import useListingMedia from "./hooks/useListingMedia";
 import { priceForInput, priceToUSD } from "../lib/currency";
 import { todayInNigeria } from "../lib/bookings";
@@ -34,6 +36,7 @@ type WizardStep = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 
 export const HostPropertyWizard: React.FC<HostPropertyWizardProps> = () => {
   useRequireLogin("/become-a-host");
+  const { data: authUser, isLoading: authLoading } = useAuth();
   const [step, setStep] = useState<WizardStep>(1);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -216,6 +219,21 @@ export const HostPropertyWizard: React.FC<HostPropertyWizardProps> = () => {
 
   if (propertyId && propertyLoading) {
     return <PartyTypeSkeleton />;
+  }
+
+  if (
+    !authLoading &&
+    authUser &&
+    !String(
+      (authUser as { pedxoWalletEmail?: string }).pedxoWalletEmail || "",
+    ).trim()
+  ) {
+    return (
+      <HostWalletLinkGate
+        onBack={() => navigate("/become-a-host")}
+        title="Link your Pedxo Pay wallet before listing a property"
+      />
+    );
   }
 
   return (

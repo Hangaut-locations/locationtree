@@ -26,7 +26,9 @@ import type { TParty } from "../types/parties";
 import { getErrorMessage, type ApiError } from "../lib/errors";
 import { formatPartyWhen, toDateInput } from "../lib/partyTime";
 import useRequireLogin from "./hooks/useRequireLogin";
+import useAuth from "./hooks/useAuth";
 import useAppContext from "./hooks/useAppContext";
+import { HostWalletLinkGate } from "./HostPayoutBanner";
 import useListingMedia from "./hooks/useListingMedia";
 import { priceForInput, priceToUSD, symbolFor } from "../lib/currency";
 import PriceInput from "./PriceInput";
@@ -156,6 +158,7 @@ const TicketCountField = ({
 
 export const PartyWizard: React.FC<PartyWizardProps> = () => {
   useRequireLogin("/become-a-host");
+  const { data: authUser, isLoading: authLoading } = useAuth();
   const [step, setStep] = useState<WizardStep>(1);
   const navigate = useNavigate();
   const { currency } = useAppContext();
@@ -368,6 +371,21 @@ export const PartyWizard: React.FC<PartyWizardProps> = () => {
 
   if (partyId && isLoading) {
     return <PartyTypeSkeleton />;
+  }
+
+  if (
+    !authLoading &&
+    authUser &&
+    !String(
+      (authUser as { pedxoWalletEmail?: string }).pedxoWalletEmail || "",
+    ).trim()
+  ) {
+    return (
+      <HostWalletLinkGate
+        onBack={() => navigate("/become-a-host")}
+        title="Link your Pedxo Pay wallet before hosting a party"
+      />
+    );
   }
 
   return (

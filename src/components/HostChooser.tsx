@@ -2,6 +2,7 @@ import { CalendarDays, ChevronLeft, Home, PartyPopper } from "lucide-react";
 import type React from "react";
 import { useEffect } from "react";
 import { AuthModal } from "./AuthModal";
+import { HostPayoutBanner } from "./HostPayoutBanner";
 import useAppContext from "./hooks/useAppContext";
 import useAuth from "./hooks/useAuth";
 
@@ -74,6 +75,8 @@ export const HostChooser: React.FC<HostChooserProps> = ({
               listing a property each collect different information.
             </p>
           </div>
+
+          <HostPayoutBanner />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Option 1: Host a party */}

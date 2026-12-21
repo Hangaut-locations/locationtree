@@ -10,7 +10,7 @@ import { TripsPage } from "./components/TripsPage";
 import { WalletView } from "./components/WalletView";
 import { FavoritesPage } from "./components/FavoritesPage";
 import { locationListings, planningListings } from "./data/listings";
-import type { CurrencyCode } from "./lib/currency";
+import useAppContext from "./components/hooks/useAppContext";
 import { loadState } from "./lib/storage";
 import type {
   Booking,
@@ -54,9 +54,37 @@ function App() {
       .trim()
       .replace(/\/+$/, "");
     if (!pedxoApiUrl) return;
-    fetch(`${pedxoApiUrl}/`, { mode: "no-cors", cache: "no-store" }).catch(
-      () => {},
-    );
+
+    let lastPingAt = Date.now();
+    const ping = () => {
+      fetch(`${pedxoApiUrl}/`, { mode: "no-cors", cache: "no-store" }).catch(
+        () => {},
+      );
+    };
+    ping();
+
+    const handleVisibility = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastPingAt > 10 * 60 * 1000
+      ) {
+        lastPingAt = Date.now();
+        ping();
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        lastPingAt = Date.now();
+        ping();
+      }
+    }, 10 * 60 * 1000);
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.clearInterval(intervalId);
+    };
   }, []);
 
   const [activeTab, setActiveTab] = useState<"location" | "planning">(
@@ -67,10 +95,8 @@ function App() {
   const [viewMode, setViewMode] = useState<"guest" | "host">("guest");
   const [sideMenuOpen, setSideMenuOpen] = useState<boolean>(false);
 
-  // Currency (persisted) — mock conversion API; all prices stored in USD.
-  const [currency, setCurrency] = useState<CurrencyCode>(() =>
-    loadState<CurrencyCode>("currency", "USD"),
-  );
+  // Currency from AppProvider context so changes in CurrencyModal apply immediately.
+  const { currency } = useAppContext();
 
   // Host profile (persisted)
   const [profile, setProfile] = useState<HostProfile>(() =>

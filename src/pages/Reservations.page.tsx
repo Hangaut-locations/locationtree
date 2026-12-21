@@ -10,7 +10,8 @@ import {
   Users,
 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { HostPayoutBanner } from "../components/HostPayoutBanner";
 import { toast } from "react-hot-toast";
 import AppLayout from "../components/layout/AppLayout";
 import useAuth from "../components/hooks/useAuth";
@@ -111,6 +112,7 @@ const chipClass = (active: boolean) =>
 
 const ReservationsPage = () => {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { data: user, isLoading: userLoading } = useAuth();
   const { setIsAuthModal, currency } = useAppContext();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -572,6 +574,16 @@ const ReservationsPage = () => {
             </button>
           ))}
         </div>
+
+        {tab === "hosting" &&
+          user &&
+          !String(
+            (user as { pedxoWalletEmail?: string }).pedxoWalletEmail || "",
+          ).trim() && (
+            <div className="mb-6">
+              <HostPayoutBanner onLinkClick={() => navigate("/host?p=wallet")} />
+            </div>
+          )}
 
         {renderBody()}
       </div>
