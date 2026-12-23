@@ -363,7 +363,7 @@ export const HostPropertyWizard: React.FC<HostPropertyWizardProps> = () => {
               priceMode={priceMode}
               setBasePrice={setBasePrice}
               setPriceMode={setPriceMode}
-              showHour={propertyData?.charge_type === "hour"}
+              showHour={true}
             />
           )}
         </div>

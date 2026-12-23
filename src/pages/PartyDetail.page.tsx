@@ -305,9 +305,6 @@ const PartyDetailPage = () => {
                 party={data}
                 onUnitPriceChange={setCheckoutPrice}
               />
-              <p className="mt-3 text-center text-xs text-muted-foreground">
-                You won't be charged yet
-              </p>
               <div className="mt-6 space-y-3 border-t border-border pt-5 text-sm">
                 <div className="flex justify-between">
                   <span>Capacity</span>

@@ -1,4 +1,4 @@
-import { DollarSign, Globe } from "lucide-react";
+import { DollarSign } from "lucide-react";
 import type React from "react";
 import { Link } from "react-router-dom";
 import { SiFacebook, SiInstagram, SiX } from "react-icons/si";
@@ -167,16 +167,8 @@ export const Footer: React.FC<FooterProps> = ({
 
           {/* Socials & Language / Currency */}
           <div className="flex flex-wrap items-center gap-6">
-            {/* Lang & Currency selection mockup */}
+            {/* Currency selection mockup */}
             <div className="flex items-center gap-4">
-              <button
-                // onClick={onCurrencyClick}
-                className="flex items-center gap-1.5 hover:text-foreground transition-colors cursor-pointer focus:outline-none"
-                aria-label="Choose currency"
-              >
-                <Globe className="h-4 w-4" />
-                <span>English (US)</span>
-              </button>
               <button
                 type="button"
                 onClick={onCurrencyClick}
