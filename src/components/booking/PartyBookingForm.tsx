@@ -412,15 +412,25 @@ const PartyBookingForm = ({
               ? "Sending..."
               : "Booking..."
             : user
-              ? needsHost
-                ? "Request to book"
-                : freeRsvp
-                  ? "Book with a ticket"
-                  : "Book now"
+              ? total > 0
+                ? "Pay to book"
+                : needsHost
+                  ? "Request to book"
+                  : freeRsvp
+                    ? "Book with a ticket"
+                    : "Book now"
               : needsHost
                 ? "Log in to request"
                 : "Log in to book"}
       </button>
+      {total > 0 && (
+        <p className="mt-2.5 text-center text-xs text-muted-foreground">
+          Checkout subtotal:{" "}
+          <span className="font-semibold text-foreground">
+            {formatPrice(displayPrice(total, currency), currency)}
+          </span>
+        </p>
+      )}
       {needTicket && (
         <p className="mt-3 text-center text-xs text-muted-foreground">
           Pick at least one ticket.

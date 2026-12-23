@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import type React from "react";
 import type { CurrencyCode } from "../lib/currency";
+import { getLanguageOption } from "../lib/language";
 
 export interface SideMenuCallbacks {
   onWallet: () => void;
@@ -25,6 +26,7 @@ export interface SideMenuCallbacks {
   onWishlist: () => void;
   onProfile: () => void;
   onCurrency: () => void;
+  onLanguage?: () => void;
   onTrips: () => void;
   onReservations: () => void;
   onMessages: () => void;
@@ -40,6 +42,7 @@ interface SideMenuProps {
   isLoggedIn: boolean;
   viewMode: "guest" | "host";
   currency: CurrencyCode;
+  language?: string;
   callbacks: SideMenuCallbacks;
 }
 
@@ -55,8 +58,10 @@ export const SideMenu: React.FC<SideMenuProps> = ({
   isLoggedIn,
   viewMode,
   currency,
+  language = "en",
   callbacks,
 }) => {
+  const languageLabel = getLanguageOption(language).name;
   if (!isOpen) return null;
 
   const reservationsItem: MenuItem = {
@@ -79,10 +84,16 @@ export const SideMenu: React.FC<SideMenuProps> = ({
     { label: "Booked Trips", icon: Plane, onClick: callbacks.onTrips },
     { label: "Wish/Lived list", icon: Heart, onClick: callbacks.onWishlist },
     {
-      label: "Language and Currency",
+      label: "Language",
       icon: Globe,
+      onClick: callbacks.onLanguage ?? callbacks.onCurrency,
+      hint: languageLabel,
+    },
+    {
+      label: "Currency",
+      icon: DollarSign,
       onClick: callbacks.onCurrency,
-      hint: `English (US) · ${currency}`,
+      hint: currency,
     },
     { label: "Profile", icon: User, onClick: callbacks.onProfile },
     { label: "Contact support", icon: LifeBuoy, onClick: callbacks.onSupport },
@@ -108,10 +119,16 @@ export const SideMenu: React.FC<SideMenuProps> = ({
     },
     { label: "Wish/Lived list", icon: Heart, onClick: callbacks.onWishlist },
     {
-      label: "Language and Currency",
+      label: "Language",
       icon: Globe,
+      onClick: callbacks.onLanguage ?? callbacks.onCurrency,
+      hint: languageLabel,
+    },
+    {
+      label: "Currency",
+      icon: DollarSign,
       onClick: callbacks.onCurrency,
-      hint: `English (US) · ${currency}`,
+      hint: currency,
     },
     { label: "Profile & Bio", icon: User, onClick: callbacks.onProfile },
     { label: "Booked Trips", icon: Plane, onClick: callbacks.onTrips },

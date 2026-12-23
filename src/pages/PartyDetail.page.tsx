@@ -320,7 +320,13 @@ const PartyDetailPage = () => {
       <MobileBookingBar
         price={formatPrice(displayPrice(shownPrice, currency), currency)}
         unit={data.charge_type}
-        label={data.visibility === "private" ? "Request to book" : "Book now"}
+        label={
+          shownPrice > 0
+            ? "Pay to book"
+            : data.visibility === "private"
+              ? "Request to book"
+              : "Book now"
+        }
         onBook={scrollToBooking}
       />
       <ImageViewer
