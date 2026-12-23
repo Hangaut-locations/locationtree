@@ -57,9 +57,9 @@ function App() {
 
     let lastPingAt = Date.now();
     const ping = () => {
-      fetch(`${pedxoApiUrl}/`, { mode: "no-cors", cache: "no-store" }).catch(
-        () => {},
-      );
+      fetch(`${pedxoApiUrl}/sexyyo/transaction/warmup`, {
+        cache: "no-store",
+      }).catch(() => {});
     };
     ping();
 

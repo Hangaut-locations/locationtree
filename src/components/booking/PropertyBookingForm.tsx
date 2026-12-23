@@ -20,6 +20,7 @@ import {
   bookProperty,
   dateKey,
   formatDay,
+  formatTimeRange,
   keyToDate,
   getTakenTimes,
   nigeriaDateTime,
@@ -72,53 +73,91 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
   const [checkIn, setCheckIn] = useState<string | null>(null);
   const [checkOut, setCheckOut] = useState<string | null>(null);
   const [stayProblem, setStayProblem] = useState<StayProblem>(null);
-  const [startTime, setStartTime] = useState("12:00");
+  const perDay = property.charge_type === "day";
+  const perHour = property.charge_type === "hour";
+  const defaultHourlySlot = () => {
+    const nowLagos = new Date(Date.now() + HOUR_MS);
+    const hour = nowLagos.getUTCHours();
+    if (hour < 22) {
+      return {
+        date: todayInNigeria(0),
+        time: `${String(hour + 1).padStart(2, "0")}:00`,
+      };
+    }
+    return { date: todayInNigeria(1), time: "12:00" };
+  };
+  const initialHourly = perHour ? defaultHourlySlot() : null;
+  const [startTime, setStartTime] = useState(
+    initialHourly ? initialHourly.time : "12:00",
+  );
   const [hours, setHours] = useState(2);
   const [guests, setGuests] = useState(1);
   const [isRedirecting, setIsRedirecting] = useState(false);
-  const perDay = property.charge_type === "day";
 
   const { data: taken = [] } = useQuery({
     queryKey: takenTimesQueryKey(property._id),
     queryFn: () => getTakenTimes(property._id),
   });
 
-  const booked = bookedDays(taken);
+  const booked = perHour ? [] : bookedDays(taken);
   const unavailable = [...blocked, ...booked];
   const unavailableDays = unavailable.map(keyToDate);
   const firstFreeDay = () => {
-    // places charged per day can be booked for today
-    let day = perDay ? 0 : 1;
+    // places charged per day (or hourly with a future slot today) can be booked for today
+    let day =
+      perDay || (initialHourly && initialHourly.date === todayInNigeria(0))
+        ? 0
+        : 1;
     while (unavailable.includes(todayInNigeria(day)) && day < 400) day++;
     return todayInNigeria(day);
   };
   const arrival = checkIn ?? firstFreeDay();
   // Untouched form starts as a one-night stay. A new check-in clears check-out.
-  const departure =
-    checkIn === null && checkOut === null ? addDays(arrival, 1) : checkOut;
+  const departure = perHour
+    ? addDays(arrival, 1)
+    : checkIn === null && checkOut === null
+      ? addDays(arrival, 1)
+      : checkOut;
   const nights = departure ? nightsBetween(arrival, departure) : 0;
-  const total =
-    property.charge_type === "hour"
-      ? price * hours
-      : perDay
-        ? price * (nights > 0 ? nights : 1)
-        : price * guests;
+  const total = perHour
+    ? price * hours
+    : perDay
+      ? price * (nights > 0 ? nights : 1)
+      : price * guests;
 
   const start = nigeriaDateTime(arrival, startTime || "00:00");
   const end = new Date(start.getTime() + hours * HOUR_MS);
   const inPast = perDay ? arrival < todayInNigeria() : start <= new Date();
   // a late booking can run past midnight into the next day
   const endDay = nigeriaDay(new Date(end.getTime() - 1));
-  const stayDays =
-    departure && nights > 0
+  const stayDays = perHour
+    ? [arrival]
+    : departure && nights > 0
       ? Array.from({ length: nights }, (_, index) => addDays(arrival, index))
       : [arrival];
   const spillDays = !perDay && endDay !== arrival ? [endDay] : [];
   const daysHeld = [...new Set([...stayDays, ...spillDays])];
   const stayHitsBlocked = stayDays.some((day) => blocked.includes(day));
-  const stayHitsBooked = stayDays.some((day) => booked.includes(day));
+  const stayHitsBooked = perHour ? false : stayDays.some((day) => booked.includes(day));
   const isBlocked = daysHeld.some((day) => blocked.includes(day));
-  const isBooked = daysHeld.some((day) => booked.includes(day));
+  const isBooked = perHour ? false : daysHeld.some((day) => booked.includes(day));
+
+  const dayStartMs = nigeriaDateTime(arrival, "00:00").getTime();
+  const dayEndMs = dayStartMs + 24 * HOUR_MS;
+  const dayTakenSlots = perHour
+    ? taken.filter(
+        (slot) =>
+          new Date(slot.start_at).getTime() < dayEndMs &&
+          new Date(slot.end_at).getTime() > dayStartMs,
+      )
+    : [];
+  const clashingSlot = perHour
+    ? taken.find(
+        (slot) =>
+          new Date(slot.start_at).getTime() < end.getTime() &&
+          new Date(slot.end_at).getTime() > start.getTime(),
+      )
+    : undefined;
 
   const { mutate, isPending } = useMutation({
     mutationFn: (choices: Choices) =>
@@ -127,13 +166,18 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
         date: choices.date,
         ...(perDay
           ? { days: choices.days ?? 1 }
-          : {
-              start_time: choices.startTime,
-              hours: choices.hours,
-              ...(choices.days && choices.days > 1
-                ? { days: choices.days }
-                : {}),
-            }),
+          : perHour
+            ? {
+                start_time: choices.startTime,
+                hours: choices.hours,
+              }
+            : {
+                start_time: choices.startTime,
+                hours: choices.hours,
+                ...(choices.days && choices.days > 1
+                  ? { days: choices.days }
+                  : {}),
+              }),
         guests: choices.guests,
         key: linkKey(),
       }),
@@ -254,47 +298,89 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
     <>
       <div className="mt-6 grid grid-cols-2 overflow-hidden rounded-xl border border-gray-200 bg-card shadow-md">
         <Popover open={isPickingDate} onOpenChange={setIsPickingDate}>
-          <PopoverTrigger className="col-span-2 grid grid-cols-2 text-left">
-            <span className="border-b border-r border-border p-3">
-              <span className={labelClass}>Check-in</span>
-              <span className={`${fieldClass} flex items-center justify-between gap-2`}>
-                {formatDay(arrival)}
-                <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
-              </span>
-            </span>
-            <span className="border-b border-border p-3">
-              <span className={labelClass}>Check-out</span>
-              <span className={`${fieldClass} flex items-center justify-between gap-2`}>
-                {departure ? formatDay(departure) : "Add date"}
-                <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
-              </span>
-            </span>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-auto p-0">
-            <Calendar
-              mode="range"
-              excludeDisabled
-              resetOnSelect
-              selected={{
-                from: keyToDate(arrival),
-                to: departure ? keyToDate(departure) : undefined,
-              }}
-              defaultMonth={keyToDate(arrival)}
-              onSelect={(range, triggerDate) => pickRange(range, triggerDate)}
-              disabled={[{ before: today }, ...unavailableDays]}
-              startMonth={today}
-              modifiers={{ unavailable: unavailableDays }}
-              modifiersClassNames={{
-                unavailable: "line-through decoration-red-500",
-              }}
-              className="[--cell-size:--spacing(9)]"
-            />
-            {unavailable.length > 0 && (
-              <p className="px-3 pb-3 text-xs text-muted-foreground">
-                Crossed out days aren't available.
-              </p>
-            )}
-          </PopoverContent>
+          {perHour ? (
+            <>
+              <PopoverTrigger className="col-span-2 text-left">
+                <span className="block border-b border-border p-3">
+                  <span className={labelClass}>Date</span>
+                  <span className={`${fieldClass} flex items-center justify-between gap-2`}>
+                    {formatDay(arrival)}
+                    <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </span>
+                </span>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-auto p-0">
+                <Calendar
+                  mode="single"
+                  selected={keyToDate(arrival)}
+                  defaultMonth={keyToDate(arrival)}
+                  onSelect={(date) => {
+                    if (!date) return;
+                    setCheckIn(dateKey(date));
+                    setCheckOut(null);
+                    setStayProblem(null);
+                    setIsPickingDate(false);
+                  }}
+                  disabled={[{ before: today }, ...unavailableDays]}
+                  startMonth={today}
+                  modifiers={{ unavailable: unavailableDays }}
+                  modifiersClassNames={{
+                    unavailable: "line-through decoration-red-500",
+                  }}
+                  className="[--cell-size:--spacing(9)]"
+                />
+                {unavailable.length > 0 && (
+                  <p className="px-3 pb-3 text-xs text-muted-foreground">
+                    Crossed out days aren't available.
+                  </p>
+                )}
+              </PopoverContent>
+            </>
+          ) : (
+            <>
+              <PopoverTrigger className="col-span-2 grid grid-cols-2 text-left">
+                <span className="border-b border-r border-border p-3">
+                  <span className={labelClass}>Check-in</span>
+                  <span className={`${fieldClass} flex items-center justify-between gap-2`}>
+                    {formatDay(arrival)}
+                    <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </span>
+                </span>
+                <span className="border-b border-border p-3">
+                  <span className={labelClass}>Check-out</span>
+                  <span className={`${fieldClass} flex items-center justify-between gap-2`}>
+                    {departure ? formatDay(departure) : "Add date"}
+                    <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </span>
+                </span>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-auto p-0">
+                <Calendar
+                  mode="range"
+                  excludeDisabled
+                  resetOnSelect
+                  selected={{
+                    from: keyToDate(arrival),
+                    to: departure ? keyToDate(departure) : undefined,
+                  }}
+                  defaultMonth={keyToDate(arrival)}
+                  onSelect={(range, triggerDate) => pickRange(range, triggerDate)}
+                  disabled={[{ before: today }, ...unavailableDays]}
+                  startMonth={today}
+                  modifiers={{ unavailable: unavailableDays }}
+                  modifiersClassNames={{
+                    unavailable: "line-through decoration-red-500",
+                  }}
+                  className="[--cell-size:--spacing(9)]"
+                />
+                {unavailable.length > 0 && (
+                  <p className="px-3 pb-3 text-xs text-muted-foreground">
+                    Crossed out days aren't available.
+                  </p>
+                )}
+              </PopoverContent>
+            </>
+          )}
         </Popover>
         {perDay ? null : (
           <>
@@ -388,14 +474,33 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
           {perDay ? "Pick today or a day after." : "Pick a time in the future."}
         </p>
       )}
+      {!stayProblem && !isBlocked && !inPast && clashingSlot && (
+        <p className="mt-2 text-xs font-semibold text-red-500">
+          Those hours clash with an existing booking (
+          {formatTimeRange(clashingSlot.start_at, clashingSlot.end_at)}). Pick a
+          different time.
+        </p>
+      )}
+      {perHour && dayTakenSlots.length > 0 && (
+        <div className="mt-3 rounded-lg border border-border/70 bg-muted/40 p-2.5 text-xs">
+          <p className="font-semibold text-foreground">
+            Booked hours on {formatDay(arrival)}:
+          </p>
+          <ul className="mt-1 space-y-0.5 text-muted-foreground">
+            {dayTakenSlots.map((slot) => (
+              <li key={`${slot.start_at}-${slot.end_at}`}>
+                • {formatTimeRange(slot.start_at, slot.end_at)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="mt-4 flex justify-between text-sm">
         <span className="text-muted-foreground">
           {formatPrice(displayPrice(price, currency), currency)} x{" "}
-          {property.charge_type === "hour"
-            ? `${hours} hour${hours === 1 ? "" : "s"}${
-                nights > 1 ? ` · ${nights} days` : ""
-              }`
+          {perHour
+            ? `${hours} hour${hours === 1 ? "" : "s"}`
             : perDay
               ? `${nights > 0 ? nights : 1} day${nights === 1 ? "" : "s"}`
               : `${guests} guest${guests === 1 ? "" : "s"}${
@@ -414,11 +519,10 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
           isRedirecting ||
           isBlocked ||
           isBooked ||
+          Boolean(clashingSlot) ||
           inPast ||
           (!perDay && !startTime) ||
-          !departure ||
-          nights < 1 ||
-          nights > MAX_NIGHTS ||
+          (!perHour && (!departure || nights < 1 || nights > MAX_NIGHTS)) ||
           stayProblem !== null
         }
         className="mt-5 w-full rounded-xl bg-purple-500 py-3.5 text-sm font-bold text-white transition hover:bg-purple-600 disabled:opacity-60"

@@ -19,7 +19,7 @@ const StepTwelve: React.FC<IStepProps> = ({
   setBasePrice,
   priceMode,
   setPriceMode,
-  showHour = false,
+  showHour = true,
 }) => {
   const { currency } = useAppContext();
   const modes: TMode[] = showHour
