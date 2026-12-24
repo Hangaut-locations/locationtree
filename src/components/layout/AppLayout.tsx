@@ -8,6 +8,7 @@ import { HostPayoutBanner } from "../HostPayoutBanner";
 import useAuth from "../hooks/useAuth";
 import useAppContext from "../hooks/useAppContext";
 import { CurrencyModal } from "../CurrencyModal";
+import { LanguageModal } from "../LanguageModal";
 import { adminCaller } from "../../interceptors/http";
 import { logout } from "../../lib/session";
 import { StoriesProvider } from "../stories/Stories";
@@ -30,6 +31,10 @@ const AppLayout = ({
     setIsCurrencyModal,
     currency,
     setCurrency,
+    isLanguageModal,
+    setIsLanguageModal,
+    language,
+    setLanguage,
   } = useAppContext();
   const isLoggedIn = Boolean(data);
   const needsWalletLink =
@@ -73,6 +78,10 @@ const AppLayout = ({
       setIsSideMenu(false);
       setIsCurrencyModal(true);
     },
+    onLanguage: () => {
+      setIsSideMenu(false);
+      setIsLanguageModal(true);
+    },
     onTrips: () => goTo("/reservations?tab=trips"),
     onReservations: () =>
       goTo(`/reservations?tab=${viewMode === "host" ? "hosting" : "trips"}`),
@@ -104,6 +113,8 @@ const AppLayout = ({
         <Footer
           currency={currency}
           onCurrencyClick={() => setIsCurrencyModal(true)}
+          language={language}
+          onLanguageClick={() => setIsLanguageModal(true)}
         />
       )}
 
@@ -124,11 +135,19 @@ const AppLayout = ({
         onCurrencyChange={setCurrency}
       />
 
+      <LanguageModal
+        isOpen={isLanguageModal}
+        onClose={() => setIsLanguageModal(false)}
+        language={language}
+        onLanguageChange={setLanguage}
+      />
+
       <SideMenu
         isOpen={isSideMenu}
         isLoggedIn={isLoggedIn}
         viewMode={viewMode}
         currency={currency}
+        language={language}
         callbacks={menuCallbacks}
       />
     </div>

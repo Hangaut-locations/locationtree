@@ -7,6 +7,11 @@ import {
   type SetStateAction,
 } from "react";
 import { type CurrencyCode, refreshRates } from "../../lib/currency";
+import {
+  applyLanguage,
+  getSavedLanguage,
+  initLanguage,
+} from "../../lib/language";
 import { loadState, saveState } from "../../lib/storage";
 
 interface IAppProvider {
@@ -22,6 +27,10 @@ interface IAppContext {
   setIsCurrencyModal: Dispatch<SetStateAction<boolean>>;
   currency: CurrencyCode;
   setCurrency: (code: CurrencyCode) => void;
+  isLanguageModal: boolean;
+  setIsLanguageModal: Dispatch<SetStateAction<boolean>>;
+  language: string;
+  setLanguage: (code: string) => void;
 }
 
 export const AppContext = createContext<IAppContext | undefined>(undefined);
@@ -33,6 +42,8 @@ const AppProvider = ({ children }: IAppProvider) => {
   const [currency, setCurrencyState] = useState<CurrencyCode>(() =>
     loadState<CurrencyCode>("currency", "USD"),
   );
+  const [isLanguageModal, setIsLanguageModal] = useState(false);
+  const [language, setLanguageState] = useState<string>(() => getSavedLanguage());
 
   const [, setRatesVersion] = useState(0);
 
@@ -42,9 +53,18 @@ const AppProvider = ({ children }: IAppProvider) => {
     });
   }, []);
 
+  useEffect(() => {
+    initLanguage(language);
+  }, []);
+
   const setCurrency = (code: CurrencyCode) => {
     setCurrencyState(code);
     saveState("currency", code);
+  };
+
+  const setLanguage = (code: string) => {
+    setLanguageState(code);
+    applyLanguage(code);
   };
 
   const values: IAppContext = {
@@ -56,6 +76,10 @@ const AppProvider = ({ children }: IAppProvider) => {
     setIsCurrencyModal,
     currency,
     setCurrency,
+    isLanguageModal,
+    setIsLanguageModal,
+    language,
+    setLanguage,
   };
 
   return <AppContext.Provider value={values}>{children}</AppContext.Provider>;

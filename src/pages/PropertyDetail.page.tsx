@@ -324,7 +324,13 @@ const PropertyDetailPage = () => {
       <MobileBookingBar
         price={formatPrice(displayPrice(price, currency), currency)}
         unit={data.charge_type}
-        label={data.booking_setting === "instant" ? "Book now" : "Request to book"}
+        label={
+          price > 0
+            ? "Pay to book"
+            : data.booking_setting === "instant"
+              ? "Book now"
+              : "Request to book"
+        }
         onBook={scrollToBooking}
       />
       <ImageViewer

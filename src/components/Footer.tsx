@@ -1,8 +1,9 @@
-import { DollarSign } from "lucide-react";
+import { DollarSign, Globe } from "lucide-react";
 import type React from "react";
 import { Link } from "react-router-dom";
 import { SiFacebook, SiInstagram, SiX } from "react-icons/si";
 import type { CurrencyCode } from "../lib/currency";
+import { getLanguageOption } from "../lib/language";
 
 const itemClass =
   "hover:text-foreground hover:underline transition-colors text-xs";
@@ -26,12 +27,17 @@ const MailLink = ({ email, children }: { email: string; children: string }) => (
 interface FooterProps {
   currency: CurrencyCode;
   onCurrencyClick: () => void;
+  language?: string;
+  onLanguageClick?: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
   currency,
   onCurrencyClick,
+  language = "en",
+  onLanguageClick,
 }) => {
+  const languageLabel = getLanguageOption(language).name;
   return (
     <footer className="w-full border-t border-border bg-muted/30 pt-12 pb-8 transition-colors duration-300">
       <div className="mx-auto max-w-7xl px-4 md:px-8">
@@ -167,8 +173,19 @@ export const Footer: React.FC<FooterProps> = ({
 
           {/* Socials & Language / Currency */}
           <div className="flex flex-wrap items-center gap-6">
-            {/* Currency selection mockup */}
+            {/* Language & Currency selection */}
             <div className="flex items-center gap-4">
+              <button
+                type="button"
+                onClick={onLanguageClick}
+                className="flex items-center gap-1.5 hover:text-foreground transition-colors cursor-pointer focus:outline-none"
+                aria-label="Choose language"
+              >
+                <Globe className="h-4 w-4" />
+                <span className="notranslate" translate="no">
+                  {languageLabel}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={onCurrencyClick}

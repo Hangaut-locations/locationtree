@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { redirectToCheckout } from "pedxo-pay/browser";
 import { CalendarDays } from "lucide-react";
 import { type DateRange } from "react-day-picker";
@@ -158,6 +158,27 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
           new Date(slot.end_at).getTime() > start.getTime(),
       )
     : undefined;
+
+  const hasMountedRef = useRef(false);
+  const lastClashedKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    if (!perHour) return;
+    if (clashingSlot) {
+      const clashKey = `${arrival}-${startTime}-${hours}-${clashingSlot.start_at}`;
+      if (lastClashedKeyRef.current !== clashKey) {
+        lastClashedKeyRef.current = clashKey;
+        toast.error(
+          "Someone else has already booked that time for this property. Please select a different time.",
+        );
+      }
+    } else {
+      lastClashedKeyRef.current = null;
+    }
+  }, [perHour, clashingSlot, arrival, startTime, hours]);
 
   const { mutate, isPending } = useMutation({
     mutationFn: (choices: Choices) =>
@@ -475,11 +496,14 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
         </p>
       )}
       {!stayProblem && !isBlocked && !inPast && clashingSlot && (
-        <p className="mt-2 text-xs font-semibold text-red-500">
-          Those hours clash with an existing booking (
-          {formatTimeRange(clashingSlot.start_at, clashingSlot.end_at)}). Pick a
-          different time.
-        </p>
+        <div
+          role="alert"
+          className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600"
+        >
+          Someone else has already booked this time for this property (
+          {formatTimeRange(clashingSlot.start_at, clashingSlot.end_at)}). Please
+          select a different time.
+        </div>
       )}
       {perHour && dayTakenSlots.length > 0 && (
         <div className="mt-3 rounded-lg border border-border/70 bg-muted/40 p-2.5 text-xs">
@@ -533,10 +557,20 @@ const PropertyBookingForm = ({ property }: { property: IProperty }) => {
             ? "Booking..."
             : !user
               ? "Log in to book"
-              : instant
-                ? "Book now"
-                : "Request to book"}
+              : total > 0
+                ? "Pay to book"
+                : instant
+                  ? "Book now"
+                  : "Request to book"}
       </button>
+      {total > 0 && (
+        <p className="mt-2.5 text-center text-xs text-muted-foreground">
+          Checkout subtotal:{" "}
+          <span className="font-semibold text-foreground">
+            {formatPrice(displayPrice(total, currency), currency)}
+          </span>
+        </p>
+      )}
     </>
   );
 };
