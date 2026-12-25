@@ -98,12 +98,14 @@ const originalTextMap = new WeakMap<Text, string>();
 const originalPlaceholderMap = new WeakMap<Element, string>();
 const memoryCaches = new Map<string, Map<string, string>>();
 const inFlightRequests = new Map<string, Promise<string>>();
+const sessionFailedKeys = new Set<string>();
 const saveTimers = new Map<string, number>();
 
 let activeLanguage = "en";
 let domObserver: MutationObserver | null = null;
 let observerDebounceTimer: number | null = null;
-let isMutatingDom = false;
+let isTranslating = false;
+let pendingRescan = false;
 
 export function getLanguageOption(code: string): LanguageOption {
   return LANGUAGES.find((l) => l.code === code) ?? LANGUAGES[0];
@@ -248,6 +250,9 @@ async function translateTextRemote(
   if (cached) return cached;
 
   const flightKey = `${targetLang}:::${text}`;
+  if (sessionFailedKeys.has(flightKey)) {
+    return text;
+  }
   const existing = inFlightRequests.get(flightKey);
   if (existing) return existing;
 
@@ -265,6 +270,7 @@ async function translateTextRemote(
         scheduleSaveCache(targetLang);
         return fromGoogle;
       }
+      sessionFailedKeys.add(flightKey);
       return text;
     } finally {
       inFlightRequests.delete(flightKey);
@@ -284,147 +290,186 @@ function applyTranslatedTextValue(node: Text, translatedCore: string, originalFu
   }
 }
 
+function pauseObserver(): void {
+  if (domObserver) {
+    domObserver.disconnect();
+  }
+}
+
+function resumeObserver(): void {
+  if (domObserver && activeLanguage !== "en" && document.body) {
+    domObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+  }
+}
+
 async function translateSubtree(root: Node, targetLang: string): Promise<void> {
   if (typeof document === "undefined") return;
-  const cache = targetLang === "en" ? null : getLangCache(targetLang);
-  const pendingTexts = new Map<string, Text[]>();
-  const pendingPlaceholders = new Map<string, Element[]>();
+  if (isTranslating) {
+    pendingRescan = true;
+    return;
+  }
+  isTranslating = true;
 
-  isMutatingDom = true;
   try {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    let current = walker.nextNode();
-    while (current) {
-      const textNode = current as Text;
-      current = walker.nextNode();
+    const cache = targetLang === "en" ? null : getLangCache(targetLang);
+    const pendingTexts = new Map<string, Text[]>();
+    const pendingPlaceholders = new Map<string, Element[]>();
 
-      if (shouldSkipElement(textNode.parentElement)) continue;
+    pauseObserver();
+    try {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let current = walker.nextNode();
+      while (current) {
+        const textNode = current as Text;
+        current = walker.nextNode();
 
-      const currentVal = textNode.nodeValue ?? "";
-      let originalVal = originalTextMap.get(textNode);
-      if (originalVal === undefined) {
-        originalVal = currentVal;
-        originalTextMap.set(textNode, originalVal);
-      } else if (
-        targetLang !== "en" &&
-        activeLanguage === "en" &&
-        currentVal !== originalVal
-      ) {
-        originalVal = currentVal;
-        originalTextMap.set(textNode, originalVal);
-      }
+        if (shouldSkipElement(textNode.parentElement)) continue;
 
-      if (targetLang === "en") {
-        if (textNode.nodeValue !== originalVal) {
-          textNode.nodeValue = originalVal;
-        }
-        continue;
-      }
-
-      if (!isTranslatableText(originalVal)) continue;
-      const core = originalVal.trim();
-      const cached = cache?.get(core);
-      if (cached) {
-        applyTranslatedTextValue(textNode, cached, originalVal);
-      } else {
-        const list = pendingTexts.get(core);
-        if (list) list.push(textNode);
-        else pendingTexts.set(core, [textNode]);
-      }
-    }
-
-    if (root instanceof Element || root instanceof Document) {
-      const inputs = root.querySelectorAll("input[placeholder], textarea[placeholder]");
-      inputs.forEach((el) => {
-        if (shouldSkipElement(el)) return;
-        const currentPh = el.getAttribute("placeholder") ?? "";
-        let origPh = originalPlaceholderMap.get(el);
-        if (origPh === undefined) {
-          origPh = currentPh;
-          originalPlaceholderMap.set(el, origPh);
+        const currentVal = textNode.nodeValue ?? "";
+        let originalVal = originalTextMap.get(textNode);
+        if (originalVal === undefined) {
+          originalVal = currentVal;
+          originalTextMap.set(textNode, originalVal);
         } else if (
           targetLang !== "en" &&
           activeLanguage === "en" &&
-          currentPh !== origPh
+          currentVal !== originalVal
         ) {
-          origPh = currentPh;
-          originalPlaceholderMap.set(el, origPh);
+          originalVal = currentVal;
+          originalTextMap.set(textNode, originalVal);
         }
 
         if (targetLang === "en") {
-          if (currentPh !== origPh) {
-            el.setAttribute("placeholder", origPh);
+          if (textNode.nodeValue !== originalVal) {
+            textNode.nodeValue = originalVal;
           }
-          return;
+          continue;
         }
 
-        if (!isTranslatableText(origPh)) return;
-        const core = origPh.trim();
+        if (!isTranslatableText(originalVal)) continue;
+        const core = originalVal.trim();
+        if (sessionFailedKeys.has(`${targetLang}:::${core}`)) continue;
+
         const cached = cache?.get(core);
         if (cached) {
-          if (currentPh !== cached) el.setAttribute("placeholder", cached);
+          applyTranslatedTextValue(textNode, cached, originalVal);
         } else {
-          const list = pendingPlaceholders.get(core);
-          if (list) list.push(el);
-          else pendingPlaceholders.set(core, [el]);
+          const list = pendingTexts.get(core);
+          if (list) list.push(textNode);
+          else pendingTexts.set(core, [textNode]);
         }
-      });
+      }
+
+      if (root instanceof Element || root instanceof Document) {
+        const inputs = root.querySelectorAll("input[placeholder], textarea[placeholder]");
+        inputs.forEach((el) => {
+          if (shouldSkipElement(el)) return;
+          const currentPh = el.getAttribute("placeholder") ?? "";
+          let origPh = originalPlaceholderMap.get(el);
+          if (origPh === undefined) {
+            origPh = currentPh;
+            originalPlaceholderMap.set(el, origPh);
+          } else if (
+            targetLang !== "en" &&
+            activeLanguage === "en" &&
+            currentPh !== origPh
+          ) {
+            origPh = currentPh;
+            originalPlaceholderMap.set(el, origPh);
+          }
+
+          if (targetLang === "en") {
+            if (currentPh !== origPh) {
+              el.setAttribute("placeholder", origPh);
+            }
+            return;
+          }
+
+          if (!isTranslatableText(origPh)) return;
+          const core = origPh.trim();
+          if (sessionFailedKeys.has(`${targetLang}:::${core}`)) return;
+
+          const cached = cache?.get(core);
+          if (cached) {
+            if (currentPh !== cached) el.setAttribute("placeholder", cached);
+          } else {
+            const list = pendingPlaceholders.get(core);
+            if (list) list.push(el);
+            else pendingPlaceholders.set(core, [el]);
+          }
+        });
+      }
+    } finally {
+      resumeObserver();
     }
-  } finally {
-    isMutatingDom = false;
-  }
 
-  if (targetLang === "en") return;
+    if (targetLang === "en") return;
 
-  const uniqueStrings = Array.from(
-    new Set([...pendingTexts.keys(), ...pendingPlaceholders.keys()]),
-  );
-  if (uniqueStrings.length === 0) return;
+    const uniqueStrings = Array.from(
+      new Set([...pendingTexts.keys(), ...pendingPlaceholders.keys()]),
+    ).slice(0, 60);
+    if (uniqueStrings.length === 0) return;
 
-  const CONCURRENCY = 6;
-  let index = 0;
+    const CONCURRENCY = 4;
+    let index = 0;
 
-  const worker = async () => {
-    while (index < uniqueStrings.length) {
-      const item = uniqueStrings[index++];
-      if (activeLanguage !== targetLang) return;
-      const translated = await translateTextRemote(item, targetLang);
-      if (activeLanguage !== targetLang) return;
+    const worker = async () => {
+      while (index < uniqueStrings.length) {
+        const item = uniqueStrings[index++];
+        if (activeLanguage !== targetLang) return;
+        const translated = await translateTextRemote(item, targetLang);
+        if (activeLanguage !== targetLang) return;
 
-      isMutatingDom = true;
-      try {
-        const textNodes = pendingTexts.get(item);
-        if (textNodes) {
-          for (const node of textNodes) {
-            const orig = originalTextMap.get(node);
-            if (orig !== undefined) {
-              applyTranslatedTextValue(node, translated, orig);
+        pauseObserver();
+        try {
+          const textNodes = pendingTexts.get(item);
+          if (textNodes) {
+            for (const node of textNodes) {
+              const orig = originalTextMap.get(node);
+              if (orig !== undefined) {
+                applyTranslatedTextValue(node, translated, orig);
+              }
             }
           }
-        }
-        const phEls = pendingPlaceholders.get(item);
-        if (phEls) {
-          for (const el of phEls) {
-            el.setAttribute("placeholder", translated);
+          const phEls = pendingPlaceholders.get(item);
+          if (phEls) {
+            for (const el of phEls) {
+              el.setAttribute("placeholder", translated);
+            }
           }
+        } finally {
+          resumeObserver();
         }
-      } finally {
-        isMutatingDom = false;
+        // Yield to main thread so mobile UI stays responsive
+        await new Promise((r) => window.setTimeout(r, 0));
       }
-    }
-  };
+    };
 
-  await Promise.all(
-    Array.from({ length: Math.min(CONCURRENCY, uniqueStrings.length) }, () =>
-      worker(),
-    ),
-  );
+    await Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, uniqueStrings.length) }, () =>
+        worker(),
+      ),
+    );
+  } finally {
+    isTranslating = false;
+    if (pendingRescan && activeLanguage !== "en" && document.body) {
+      pendingRescan = false;
+      window.setTimeout(() => {
+        if (activeLanguage !== "en" && document.body) {
+          void translateSubtree(document.body, activeLanguage);
+        }
+      }, 200);
+    }
+  }
 }
 
 function startObserver(): void {
   if (typeof document === "undefined" || domObserver) return;
   domObserver = new MutationObserver(() => {
-    if (isMutatingDom || activeLanguage === "en") return;
+    if (activeLanguage === "en") return;
     if (observerDebounceTimer !== null) {
       window.clearTimeout(observerDebounceTimer);
     }
@@ -433,7 +478,7 @@ function startObserver(): void {
       if (activeLanguage !== "en" && document.body) {
         void translateSubtree(document.body, activeLanguage);
       }
-    }, 120);
+    }, 350);
   });
 
   if (document.body) {
