@@ -6,7 +6,7 @@ import type { CurrencyCode } from "../lib/currency";
 import { getLanguageOption } from "../lib/language";
 
 const itemClass =
-  "hover:text-foreground hover:underline transition-colors text-xs";
+  "hover:text-foreground hover:underline transition-colors text-xs break-words";
 
 const PageLink = ({ to, children }: { to: string; children: string }) => (
   <li>
@@ -39,7 +39,7 @@ export const Footer: React.FC<FooterProps> = ({
 }) => {
   const languageLabel = getLanguageOption(language).name;
   return (
-    <footer className="w-full border-t border-border bg-muted/30 pt-12 pb-8 transition-colors duration-300">
+    <footer className="w-full overflow-x-clip border-t border-border bg-muted/30 pt-12 pb-8 transition-colors duration-300">
       <div className="mx-auto max-w-7xl px-4 md:px-8">
         {/* Sitemap Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 pb-8 border-b border-border/60">

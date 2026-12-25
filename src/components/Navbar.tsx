@@ -21,7 +21,7 @@ import { logout } from "../lib/session";
 import { StoryFace } from "./stories/Stories";
 
 const becomeHostClass =
-  "flex items-center gap-1.5 rounded-full bg-purple-950 text-white font-semibold py-2.5 px-4 text-xs shadow-md hover:bg-purple-900 active:scale-97 transition-all cursor-pointer whitespace-nowrap";
+  "flex min-w-0 max-w-[165px] sm:max-w-[220px] lg:max-w-none items-center gap-1.5 rounded-full bg-purple-950 text-white font-semibold py-2.5 px-3.5 sm:px-4 text-xs shadow-md hover:bg-purple-900 active:scale-97 transition-all cursor-pointer";
 
 export const Navbar: React.FC = () => {
   const { data, isLoading } = useAuth();
@@ -90,11 +90,11 @@ export const Navbar: React.FC = () => {
     <header className="w-full border-b-2 border-gray-200 bg-[#FBFBFB] backdrop-blur-md transition-colors duration-300">
       <div className="mx-auto flex flex-col lg:flex-row lg:h-20 max-w-7xl items-center justify-between px-4 lg:px-8 py-4 lg:py-0 gap-4 lg:gap-0">
         {/* Top Row for Mobile (Logo + Controls) / Left Column for Desktop */}
-        <div className="flex w-full lg:w-auto items-center justify-between lg:justify-start gap-4">
+        <div className="flex w-full min-w-0 lg:w-auto items-center justify-between lg:justify-start gap-2 sm:gap-4">
           {/* Menu button (opens settings side menu) */}
           <button
             onClick={() => setIsSideMenu(true)}
-            className="flex items-center gap-2 rounded-full border border-border px-3.5 py-2.5 shadow-sm hover:shadow-md active:scale-97 transition-all cursor-pointer bg-card"
+            className="flex shrink-0 items-center gap-2 rounded-full border border-border px-3.5 py-2.5 shadow-sm hover:shadow-md active:scale-97 transition-all cursor-pointer bg-card"
             aria-label="Open menu"
           >
             <Menu className="h-4 w-4 text-foreground" />
@@ -123,7 +123,7 @@ export const Navbar: React.FC = () => {
           )}
 
           {/* Right Controls (Mobile Only) */}
-          <div className="flex lg:hidden items-center gap-2">
+          <div className="flex lg:hidden items-center gap-1.5 sm:gap-2 min-w-0">
             {data ? (
               <>
                 <StoryFace
@@ -131,7 +131,7 @@ export const Navbar: React.FC = () => {
                   initials={avatar}
                   photo={data.photo}
                   mine
-                  className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold uppercase"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-card text-xs font-semibold uppercase"
                 />
                 <button
                   onClick={() => navigate(location.includes("host") ? "/" : "/host")}
@@ -139,13 +139,13 @@ export const Navbar: React.FC = () => {
                 >
                   {location.includes("host") ? (
                     <>
-                      <User className="h-3.5 w-3.5" />
-                      <span>Switch to Guest</span>
+                      <User className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">Switch to Guest</span>
                     </>
                   ) : (
                     <>
-                      <Briefcase className="h-3.5 w-3.5" />
-                      <span>Switch to Host</span>
+                      <Briefcase className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">Switch to Host</span>
                     </>
                   )}
                 </button>
@@ -153,7 +153,7 @@ export const Navbar: React.FC = () => {
                   type="button"
                   onClick={() => navigate("/messages")}
                   aria-label="Messages"
-                  className="relative flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card"
+                  className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-card"
                 >
                   <MessageCircle className="h-4 w-4" />
                   {(unread?.chats ?? 0) > 0 && (
@@ -169,11 +169,11 @@ export const Navbar: React.FC = () => {
                   onClick={() => navigate("/become-a-host")}
                   className={becomeHostClass}
                 >
-                  Become a Host
+                  <span className="truncate">Become a Host</span>
                 </button>
                 <button
                   onClick={() => setIsAuthModal(true)}
-                  className="flex items-center gap-1 text-sm font-semibold hover:text-purple-700 text-gray-800 duration-200 cursor-pointer whitespace-nowrap"
+                  className="flex shrink-0 items-center gap-1 text-sm font-semibold hover:text-purple-700 text-gray-800 duration-200 cursor-pointer whitespace-nowrap"
                 >
                   <LogIn className="h-3.5 w-3.5" />
                   <span>Log In</span>
@@ -185,38 +185,38 @@ export const Navbar: React.FC = () => {
 
         {/* Center Tabs Control */}
         {!location.includes("host") && (
-          <div className="w-fit flex justify-center items-center gap-5 max-w-100">
+          <div className="w-full max-w-full flex flex-wrap justify-center items-center gap-x-4 gap-y-1 sm:gap-5 px-2 lg:w-fit">
             <button
               onClick={() => handleSetActive("all")}
-              className={`${isActive === "all" ? "border-black text-[#222]" : "text-gray-600 border-transparent"} cursor-pointer group py-3 flex justify-center items-center gap-2 text-xs xl:text-sm font-semibold transition-all border-b-2`}
+              className={`${isActive === "all" ? "border-black text-[#222]" : "text-gray-600 border-transparent"} cursor-pointer group py-3 flex min-w-0 justify-center items-center gap-1.5 sm:gap-2 text-xs xl:text-sm font-semibold transition-all border-b-2`}
             >
               <AllIcon
                 size={30}
-                className="group-hover:scale-110 ease transition-all duration-200"
+                className="shrink-0 group-hover:scale-110 ease transition-all duration-200"
               />
-              <p className="text-[#222]">All</p>
+              <p className="text-[#222] truncate max-w-[110px] sm:max-w-none">All</p>
             </button>
 
             <button
               onClick={() => handleSetActive("homes")}
-              className={`${isActive === "homes" ? "border-black text-[#222]" : "text-gray-600 border-transparent"} cursor-pointer group py-3 flex justify-center items-center gap-2 text-xs xl:text-sm font-semibold transition-all border-b-2`}
+              className={`${isActive === "homes" ? "border-black text-[#222]" : "text-gray-600 border-transparent"} cursor-pointer group py-3 flex min-w-0 justify-center items-center gap-1.5 sm:gap-2 text-xs xl:text-sm font-semibold transition-all border-b-2`}
             >
               <HomeIcon
                 size={30}
-                className="group-hover:scale-110 ease transition-all duration-200"
+                className="shrink-0 group-hover:scale-110 ease transition-all duration-200"
               />
-              <p>Homes</p>
+              <p className="truncate max-w-[110px] sm:max-w-none">Homes</p>
             </button>
 
             <button
               onClick={() => handleSetActive("parties")}
-              className={`${isActive === "parties" ? "border-black text-[#222]" : "text-gray-600 border-transparent"} cursor-pointer group py-3 flex justify-center items-center gap-2 text-xs xl:text-sm font-semibold transition-all border-b-2`}
+              className={`${isActive === "parties" ? "border-black text-[#222]" : "text-gray-600 border-transparent"} cursor-pointer group py-3 flex min-w-0 justify-center items-center gap-1.5 sm:gap-2 text-xs xl:text-sm font-semibold transition-all border-b-2`}
             >
               <PartiesIcon
                 size={30}
-                className="group-hover:scale-110 ease transition-all duration-200"
+                className="shrink-0 group-hover:scale-110 ease transition-all duration-200"
               />
-              <p>Parties</p>
+              <p className="truncate max-w-[110px] sm:max-w-none">Parties</p>
             </button>
           </div>
         )}
